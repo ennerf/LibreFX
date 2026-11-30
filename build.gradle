@@ -1837,9 +1837,11 @@ void addMavenPublication(Project project, List<String> projectDependencies) {
                 def repositoryUsername = project.hasProperty('repositoryUsername') ? project.getProperty('repositoryUsername') : ""
                 def repositoryPassword = project.hasProperty('repositoryPassword') ? project.getProperty('repositoryPassword') : ""
                 url repositoryUrl
-                credentials {
-                   username repositoryUsername
-                   password repositoryPassword
+                if (repositoryUsername) {
+                    credentials {
+                       username repositoryUsername
+                       password repositoryPassword
+                    }
                 }
             }
         }
@@ -1852,10 +1854,35 @@ void addMavenPublication(Project project, List<String> projectDependencies) {
                     def artifactName = project.moduleName.replace('.', '-')
                     artifactId = artifactName
 
+                    pom {
+                        name = artifactName
+                        description = "LibreFX ${project.moduleName} module"
+                        url = "https://github.com/palexdev/LibreFX"
+                        licenses {
+                            license {
+                                name = "GNU General Public License, version 2, with the Classpath Exception"
+                                url = "https://openjdk.org/legal/gplv2+ce.html"
+                                distribution = "repo"
+                            }
+                        }
+                        developers {
+                            developer {
+                                id = "palexdev"
+                                name = "Alessandro Parisi"
+                                url = "https://github.com/palexdev"
+                            }
+                        }
+                        scm {
+                            url = "https://github.com/palexdev/LibreFX"
+                            connection = "scm:git:https://github.com/palexdev/LibreFX.git"
+                            developerConnection = "scm:git:ssh://git@github.com/palexdev/LibreFX.git"
+                        }
+                    }
+
                     afterEvaluate {
                         artifact project.tasks."moduleEmptyPublicationJar$t.capital"
                         artifact project.tasks."modularPublicationJar$t.capital" {
-                            archiveClassifier.set("$t.name")
+                            archiveClassifier.set(IS_AARCH64 ? "${t.name}-aarch64" : "$t.name")
                         }
                     }
 
