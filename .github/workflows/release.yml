@@ -71,7 +71,7 @@ jobs:
             jdk-file: jdk-25.0.1_macos-x64_bin.tar.gz
             jdk-home: jdk-25.0.1.jdk/Contents/Home
           - name: macOS aarch64
-            os: macos-14
+            os: macos-15
             platform: mac-aarch64
             jdk-file: jdk-25.0.1_macos-aarch64_bin.tar.gz
             jdk-home: jdk-25.0.1.jdk/Contents/Home
