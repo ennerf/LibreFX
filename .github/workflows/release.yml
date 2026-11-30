@@ -214,6 +214,7 @@ jobs:
     name: Bundle and upload to Maven Central
     needs: [version, unix, windows]
     runs-on: ubuntu-24.04
+    environment: MavenEnv
     steps:
       - name: Checkout the source
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -254,13 +255,26 @@ jobs:
       - name: Sign and checksum
         working-directory: staging
         env:
-          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          GPG_KEY: ${{ secrets.GPG_KEY }}
+          GPG_ID: ${{ secrets.GPG_ID }}
+          GPG_PASSWORD: ${{ secrets.GPG_PASSWORD }}
         run: |
           set -euo pipefail
-          printf '%s\n' "${GPG_PRIVATE_KEY}" | gpg --batch --import
+          if [[ -z "${GPG_KEY}" ]]; then
+            echo "::error::The GPG_KEY secret is empty"
+            exit 1
+          fi
+          if printf '%s' "${GPG_KEY}" | grep -q -- '-----BEGIN PGP'; then
+            printf '%s\n' "${GPG_KEY}" | gpg --batch --import
+          else
+            printf '%s' "${GPG_KEY}" | base64 -d | gpg --batch --import
+          fi
+          signer=()
+          if [[ -n "${GPG_ID}" ]]; then
+            signer=(--local-user "${GPG_ID}")
+          fi
           find io -type f ! -name '*.asc' | while read -r file; do
-            gpg --batch --yes --pinentry-mode loopback --passphrase "${GPG_PASSPHRASE}" --armor --detach-sign "${file}"
+            gpg --batch --yes --pinentry-mode loopback --passphrase "${GPG_PASSWORD}" "${signer[@]}" --armor --detach-sign "${file}"
           done
           find io -type f | while read -r file; do
             md5sum "${file}" | cut -d' ' -f1 > "${file}.md5"
@@ -271,8 +285,8 @@ jobs:
         working-directory: staging
         env:
           VERSION: ${{ inputs.version }}
-          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
-          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          CENTRAL_USERNAME: ${{ secrets.MAVEN_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.MAVEN_PASSWORD }}
         run: |
           set -euo pipefail
           zip -qr "librefx-${VERSION}.zip" io
