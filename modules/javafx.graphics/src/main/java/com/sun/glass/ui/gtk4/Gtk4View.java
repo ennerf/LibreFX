@@ -60,6 +60,8 @@ public class Gtk4View extends View {
 
     private static final int GDK_BUTTON_BACK = 8;
     private static final int GDK_BUTTON_FORWARD = 9;
+    private static final double WHEEL_MULTIPLIER = 40.0;
+    private static final double TOUCHPAD_MULTIPLIER = 10.0;
     private static final int MOUSE_BUTTONS_MASK = Gtk4KeyMap.GDK_BUTTON1_MASK | Gtk4KeyMap.GDK_BUTTON2_MASK
             | Gtk4KeyMap.GDK_BUTTON3_MASK | Gtk4KeyMap.GDK_BUTTON4_MASK | Gtk4KeyMap.GDK_BUTTON5_MASK;
 
@@ -661,7 +663,7 @@ public class Gtk4View extends View {
                 0, 0, 0, 0, delta.multiplier(), delta.multiplier());
     }
 
-    /** A scroll in wheel steps (40 pixels each) or, for touchpads, in pixels. */
+    /** A scroll in wheel steps (40 pixels each) or, for touchpads, in steps of 10 pixels. */
     private record ScrollDelta(double dx, double dy, double multiplier) {
         ScrollDelta swapped() {
             return new ScrollDelta(dy, dx, multiplier);
@@ -671,25 +673,26 @@ public class Gtk4View extends View {
     /** The scroll of an event; Shift makes the steps of a wheel horizontal. */
     private static ScrollDelta scrollDelta(GdkScrollEvent event) {
         int direction = event.getDirection();
-        ScrollDelta delta = switch (direction) {
-            case Gdk.SCROLL_UP -> new ScrollDelta(0, 1, 40.0);
-            case Gdk.SCROLL_DOWN -> new ScrollDelta(0, -1, 40.0);
-            case Gdk.SCROLL_LEFT -> new ScrollDelta(1, 0, 40.0);
-            case Gdk.SCROLL_RIGHT -> new ScrollDelta(-1, 0, 40.0);
-            case Gdk.SCROLL_SMOOTH -> smoothDelta(event);
-            default -> new ScrollDelta(0, 0, 40.0);
-        };
-        boolean shift = (event.getModifierState() & Gtk4KeyMap.GDK_SHIFT_MASK) != 0;
-        return direction != Gdk.SCROLL_SMOOTH && shift ? delta.swapped() : delta;
-    }
-
-    private static ScrollDelta smoothDelta(GdkScrollEvent event) {
         double[] deltaX = new double[1];
         double[] deltaY = new double[1];
         event.getDeltas(deltaX, deltaY);
-        // Touchpads report logical pixels
-        double multiplier = event.getUnit() == Gdk.SCROLL_UNIT_SURFACE ? 1.0 : 40.0;
-        return new ScrollDelta(-deltaX[0], -deltaY[0], multiplier);
+        ScrollDelta delta;
+        if (event.getUnit() == Gdk.SCROLL_UNIT_SURFACE) {
+            delta = new ScrollDelta(-deltaX[0] / TOUCHPAD_MULTIPLIER, -deltaY[0] / TOUCHPAD_MULTIPLIER,
+                    TOUCHPAD_MULTIPLIER);
+        } else if (deltaX[0] != 0 || deltaY[0] != 0) {
+            delta = new ScrollDelta(-deltaX[0], -deltaY[0], WHEEL_MULTIPLIER);
+        } else {
+            delta = switch (direction) {
+                case Gdk.SCROLL_UP -> new ScrollDelta(0, 1, WHEEL_MULTIPLIER);
+                case Gdk.SCROLL_DOWN -> new ScrollDelta(0, -1, WHEEL_MULTIPLIER);
+                case Gdk.SCROLL_LEFT -> new ScrollDelta(1, 0, WHEEL_MULTIPLIER);
+                case Gdk.SCROLL_RIGHT -> new ScrollDelta(-1, 0, WHEEL_MULTIPLIER);
+                default -> new ScrollDelta(0, 0, WHEEL_MULTIPLIER);
+            };
+        }
+        boolean shift = (event.getModifierState() & Gtk4KeyMap.GDK_SHIFT_MASK) != 0;
+        return direction != Gdk.SCROLL_SMOOTH && shift ? delta.swapped() : delta;
     }
 
     void onEnter(GtkEventController controller, double x, double y) {
