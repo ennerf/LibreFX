@@ -1751,15 +1751,36 @@ void addJSL(Project project, String name, String pkg, List<String> addExports, C
     }
     project.compileMSLShaders.dependsOn(compileMSLShaders)
 
+    // Vulkan shaders
+    def compileSPIRVShaders = project.task("compile${name}SPIRVShaders",
+            dependsOn: generateShaders,
+            type: com.sun.javafx.gradle.CompileSPIRVTask) {
+        enabled = IS_LINUX
+        description = "Compile $name Vulkan GLSL files into SPIR-V"
+        source = project.file("$project.buildDir/gensrc/jsl-$lowerName/$pkg/vk/glsl")
+        output = project.file("$project.buildDir/spirv/$name/$pkg/vk/glsl")
+    }
+
     def processShaders = project.task("process${name}Shaders",
-            dependsOn: [generateShaders, compileHLSLShaders],
+            dependsOn: [generateShaders, compileHLSLShaders, compileSPIRVShaders],
             type: Copy,
             description: "Copy hlsl / frag shaders to build/resources/jsl-$lowerName") {
         from("$project.buildDir/hlsl/$name") {
             include "**/*.obj"
         }
+        from("$project.buildDir/spirv/$name") {
+            include "**/*.spv", "**/*.layout"
+        }
         from("$project.buildDir/gensrc/jsl-$lowerName") {
             include("**/*.frag")
+            include("**/gl/glsl/*.layout")
+            exclude("**/vk/glsl/**")
+        }
+        if (IS_LINUX && name == "Prism") {
+            from("$project.buildDir/gensrc/jsl-$lowerName/$pkg/es2/glsl") {
+                include("*.frag")
+                into("$pkg/es2egl/glsl")
+            }
         }
         into project.moduleDir
     }
@@ -2654,6 +2675,9 @@ project(":graphics") {
                 if (IS_LINUX | IS_INCLUDE_ES2) {
                     args += [ "-es2" ]
                 }
+                if (IS_LINUX) {
+                    args += [ "-vk", "-gl" ]
+                }
                 args += ["$settings.outputs", "$settings.fileName"]
             }
         }
@@ -2754,6 +2778,9 @@ project(":graphics") {
                 if (IS_LINUX | IS_INCLUDE_ES2) {
                     args += [ "-es2" ]
                 }
+                if (IS_LINUX) {
+                    args += [ "-vk", "-gl" ]
+                }
                 args += ["-name", "$file"]
             }
         }
@@ -2805,6 +2832,46 @@ project(":graphics") {
         }
 
         processResources.dependsOn copyMetalLib
+    }
+
+    if (IS_LINUX) {
+        def vkStaticShaderDir = project.file("src/main/native-prism-vk/glsl")
+
+        def compileVKStaticShaders = project.task("compileVKStaticShaders",
+                type: com.sun.javafx.gradle.CompileSPIRVTask) {
+            description = "Compiles the static Vulkan shaders in src/main/native-prism-vk/glsl"
+            source = vkStaticShaderDir
+            output = project.file("$buildDir/spirv/static/com/sun/prism/vk/glsl")
+        }
+
+        def generateGLStaticShaders = project.task("generateGLStaticShaders") {
+            description = "Turns the static Vulkan shaders into OpenGL 4.5 core shaders"
+            def destinationDir = project.file("$buildDir/glsl/static/com/sun/prism/gl/glsl")
+            inputs.dir vkStaticShaderDir
+            outputs.dir destinationDir
+            doLast {
+                destinationDir.mkdirs()
+                fileTree(vkStaticShaderDir) { include '*.vert', '*.frag' }.each { f ->
+                    def text = f.getText('UTF-8')
+                        .replace('set = 0, ', '')
+                        .replace('layout(push_constant) uniform', 'layout(std140, binding = 1) uniform')
+                        .replaceFirst(/(?m)^#version 450$/, '#version 450 core')
+                    text = text.replaceAll(/(?m)^layout\(constant_id = \d+\) const \w+ (\w+) = ([^;]+);(.*)$/) { all, constName, value, comment ->
+                        "#ifndef ${constName}\n#define ${constName} ${value}${comment}\n#endif"
+                    }
+                    new File(destinationDir, f.name).setText(text, 'UTF-8')
+                }
+            }
+        }
+
+        def copyGtk4StaticShaders = project.task("copyGtk4StaticShaders", type: Copy,
+                dependsOn: [compileVKStaticShaders, generateGLStaticShaders]) {
+            from "$buildDir/spirv/static"
+            from "$buildDir/glsl/static"
+            into project.moduleDir
+        }
+
+        processResources.dependsOn copyGtk4StaticShaders
     }
 
     task initShaderDirs() {
@@ -5669,7 +5736,11 @@ compileTargets { t ->
                     exclude (
                              "com/sun/glass/ui/gtk",
                              "com/sun/prism/es2/EGL*",
-                             "com/sun/prism/es2/X11GL*"
+                             "com/sun/prism/es2/X11GL*",
+                             "com/sun/glass/ui/gtk4",
+                             "com/sun/prism/vk",
+                             "com/sun/prism/gl",
+                             "com/sun/prism/es2egl"
                              )
                 }
 
