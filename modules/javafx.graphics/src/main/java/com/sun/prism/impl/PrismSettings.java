@@ -28,6 +28,7 @@ package com.sun.prism.impl;
 import java.util.List;
 import java.util.Properties;
 import java.util.StringTokenizer;
+import com.sun.glass.ui.PlatformFactory;
 import com.sun.javafx.PlatformUtil;
 import com.sun.javafx.util.Utils;
 
@@ -211,7 +212,9 @@ public final class PrismSettings {
         } else if (PlatformUtil.isAndroid()) {
                 tryOrderArr = new String[] { "es2" };
         } else if (PlatformUtil.isLinux()) {
-            tryOrderArr = new String[] { "es2", "sw" };
+            tryOrderArr = "Gtk4".equals(PlatformFactory.getPlatformName())
+                    ? new String[] { "vk", "gl", "es2egl", "sw" }
+                    : new String[] { "es2", "sw" };
         } else {
             tryOrderArr = new String[] { "sw" };
         }

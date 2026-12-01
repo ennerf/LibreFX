@@ -49,6 +49,10 @@ public abstract class PlatformFactory {
         return instance;
     }
 
+    public static String getPlatformName() {
+        return Platform.determinePlatform();
+    }
+
     public abstract Application createApplication();
     public abstract MenuBarDelegate createMenuBarDelegate(MenuBar menubar);
     public abstract MenuDelegate createMenuDelegate(Menu menu);
