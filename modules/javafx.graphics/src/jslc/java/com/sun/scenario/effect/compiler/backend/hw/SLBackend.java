@@ -88,6 +88,13 @@ public abstract class SLBackend extends TreeScanner {
         return getHeader() + sb.toString();
     }
 
+    /**
+     * Returns the code generated from the program, without the header.
+     */
+    protected final String getBody() {
+        return sb.toString();
+    }
+
     protected final JSLParser getParser() {
         return parser;
     }
