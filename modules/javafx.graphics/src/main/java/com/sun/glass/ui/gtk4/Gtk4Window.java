@@ -103,6 +103,8 @@ public class Gtk4Window extends Window implements DmaBufPresenter {
     private static final int RESIZE_BORDER_WIDTH = 5;
     // The corner radius of client-side decorations, left out of the blur region
     private static final int CSD_CORNER_RADIUS = Gtk4Application.ADWAITA ? 15 : 12;
+    private static final int HEADER_CONTROLS_MARGIN = 6;
+    private static final int DEFAULT_HEADER_BUTTON_HEIGHT = 36;
 
     private static final int INITIAL_STATE_MAXIMIZED = 1;
     private static final int INITIAL_STATE_FULLSCREEN = 1 << 1;
@@ -463,6 +465,11 @@ public class Gtk4Window extends Window implements DmaBufPresenter {
         controls.setHAlign(halign);
         controls.setVAlign(Gtk.ALIGN_START);
         if (Gtk4Application.ADWAITA) {
+            if (halign == Gtk.ALIGN_START) {
+                controls.setMarginStart(HEADER_CONTROLS_MARGIN);
+            } else {
+                controls.setMarginEnd(HEADER_CONTROLS_MARGIN);
+            }
             return controls;
         }
         GtkBox titlebar = GtkBox.create(Gtk.ORIENTATION_HORIZONTAL, 0);
@@ -2123,7 +2130,9 @@ public class Gtk4Window extends Window implements DmaBufPresenter {
         boolean visible = headerButtonHeightValue != 0;
         nativeHeaderControlsStart.setVisible(visible);
         nativeHeaderControlsEnd.setVisible(visible);
-        int prefHeight = visible && headerButtonHeightValue > 0 ? (int) Math.ceil(headerButtonHeightValue) : -1;
+        int prefHeight = !visible ? -1
+                : headerButtonHeightValue > 0 ? (int) Math.ceil(headerButtonHeightValue)
+                : Gtk4Application.ADWAITA ? DEFAULT_HEADER_BUTTON_HEIGHT : -1;
         nativeHeaderControlsStart.setSizeRequest(-1, prefHeight);
         nativeHeaderControlsEnd.setSizeRequest(-1, prefHeight);
     }
@@ -2146,9 +2155,9 @@ public class Gtk4Window extends Window implements DmaBufPresenter {
             return;
         }
 
-        int startWidth = nativeHeaderControlsStart.getWidth();
+        int startWidth = widthWithMargins(nativeHeaderControlsStart);
         int startHeight = nativeHeaderControlsStart.getHeight();
-        int endWidth = nativeHeaderControlsEnd.getWidth();
+        int endWidth = widthWithMargins(nativeHeaderControlsEnd);
         int endHeight = nativeHeaderControlsEnd.getHeight();
         boolean startVisible = startWidth > 0 && startHeight > 0;
         boolean endVisible = endWidth > 0 && endHeight > 0;
@@ -2165,6 +2174,11 @@ public class Gtk4Window extends Window implements DmaBufPresenter {
         setSystemMinimumSize((int) (left.getWidth() + right.getWidth()),
                 (int) Math.max(left.getHeight(), right.getHeight()));
         setHeaderButtonMetrics(new HeaderButtonMetrics(left, right, minHeight));
+    }
+
+    private static int widthWithMargins(GtkWidget widget) {
+        int width = widget.getWidth();
+        return width > 0 ? width + widget.getMarginStart() + widget.getMarginEnd() : 0;
     }
 
     private void setHeaderButtonMetrics(HeaderButtonMetrics metrics) {

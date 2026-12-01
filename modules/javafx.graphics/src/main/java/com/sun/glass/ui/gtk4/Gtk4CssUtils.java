@@ -61,6 +61,10 @@ final class Gtk4CssUtils {
               margin: 0;
               padding: 0;
             }
+            overlay > windowcontrols.jfx-overlay-controls > button {
+              background-color: transparent;
+              box-shadow: none;
+            }
             window.jfx-dark windowcontrols > button {
               color: #ffffff;
             }
