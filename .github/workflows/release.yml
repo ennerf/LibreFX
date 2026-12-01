@@ -125,6 +125,23 @@ jobs:
             -PrepositoryUrl="file://${GITHUB_WORKSPACE}/staging" \
             ${PUBLISH_TASKS}
 
+      - name: Run the headless tests
+        working-directory: jfx
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ needs.version.outputs.build-number }}
+        run: |
+          set -x
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          bash gradlew --info --continue \
+            -PHUDSON_JOB_NAME=librefx \
+            -PMILESTONE_FCS=true \
+            -PPROMOTED_BUILD_NUMBER="${BUILD_NUMBER}" \
+            -PMAVEN_PUBLISH=true \
+            -PMAVEN_VERSION="${VERSION}" \
+            -PrepositoryUrl="file://${GITHUB_WORKSPACE}/staging" \
+            test -x :web:test
+
       - name: Upload the staged artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -201,6 +218,24 @@ jobs:
             "-PMAVEN_VERSION=$env:VERSION" `
             "-PrepositoryUrl=$staging" `
             @tasks
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run the headless tests
+        working-directory: jfx
+        env:
+          VERSION: ${{ inputs.version }}
+          BUILD_NUMBER: ${{ needs.version.outputs.build-number }}
+        run: |
+          $env:Path = "$env:THE_PATH" ;
+          $staging = "file:///" + ("$env:GITHUB_WORKSPACE\staging" -replace '\\', '/')
+          .\gradlew.bat --info --continue -PCHMOD_ARTIFACTS=false `
+            -PHUDSON_JOB_NAME=librefx `
+            -PMILESTONE_FCS=true `
+            "-PPROMOTED_BUILD_NUMBER=$env:BUILD_NUMBER" `
+            -PMAVEN_PUBLISH=true `
+            "-PMAVEN_VERSION=$env:VERSION" `
+            "-PrepositoryUrl=$staging" `
+            test -x :web:test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload the staged artifacts
