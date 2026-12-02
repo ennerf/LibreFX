@@ -335,10 +335,6 @@
     -fx-stroke: transparent;
 }
 
-.text {
-    -fx-font-smoothing-type: lcd;
-}
-
 
 /*******************************************************************************
  *******************************************************************************
@@ -2857,10 +2853,6 @@
 .axis-minor-tick-mark {
     -fx-fill: null;
     -fx-stroke: #AAAAAA;
-}
-
-.axis .text {
-  -fx-font-smoothing-type: lcd;
 }
 
 /* ====== CHART PLOT BACKGROUND =========================================================== */
