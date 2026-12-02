@@ -26,14 +26,19 @@
 package com.sun.javafx.font.freetype;
 
 import com.sun.javafx.font.DisposerRecord;
+import com.sun.javafx.font.FontResource;
 import com.sun.javafx.font.FontStrikeDesc;
 import com.sun.javafx.font.Glyph;
 import com.sun.javafx.font.PrismFontFactory;
 import com.sun.javafx.font.PrismFontStrike;
 import com.sun.javafx.geom.Path2D;
+import com.sun.javafx.geom.Point2D;
 import com.sun.javafx.geom.transform.BaseTransform;
 
 class FTFontStrike extends PrismFontStrike<FTFontFile> {
+    static final int SUBPIXEL_POSITIONS = 4;
+    private static final boolean SUBPIXEL =
+            (PrismFontFactory.getFontFactory().getSubPixelMode() & PrismFontFactory.SUB_PIXEL_ON) != 0;
     FT_Matrix matrix;
 
     protected FTFontStrike(FTFontFile fontResource, float size,
@@ -78,9 +83,21 @@ class FTFontStrike extends PrismFontStrike<FTFontFile> {
         return fontResource.createGlyphOutline(glyphCode, getSize());
     }
 
-    void initGlyph(FTGlyph glyph) {
+    void initGlyph(FTGlyph glyph, int subPixel) {
         FTFontFile fontResource = getFontResource();
-        fontResource.initGlyph(glyph, this);
+        fontResource.initGlyph(glyph, this, subPixel);
+    }
+
+    @Override
+    public int getQuantizedPosition(Point2D point) {
+        if (SUBPIXEL && matrix == null && getAAMode() == FontResource.AA_GREYSCALE) {
+            float x = point.x + 0.5f / SUBPIXEL_POSITIONS;
+            float whole = (float) Math.floor(x);
+            point.x = whole;
+            point.y = Math.round(point.y);
+            return (int) ((x - whole) * SUBPIXEL_POSITIONS);
+        }
+        return super.getQuantizedPosition(point);
     }
 
 }

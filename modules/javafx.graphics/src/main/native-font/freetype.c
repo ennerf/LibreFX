@@ -400,9 +400,9 @@ JNIEXPORT jbyteArray JNICALL OS_NATIVE(getBitmapData)(JNIEnv *env, jclass that, 
 JNIEXPORT void JNICALL OS_NATIVE(FT_1Set_1Transform)
     (JNIEnv *env, jclass that, jlong arg0, jobject arg1, jlong arg2, jlong arg3)
 {
+    FT_Vector vec = {arg2, arg3};
     FT_Vector *lpDelta = NULL;
     if (arg2 || arg3) {
-        FT_Vector vec = {arg2, arg3};
         lpDelta = &vec;
     }
     if (arg1) {
@@ -411,6 +411,8 @@ JNIEXPORT void JNICALL OS_NATIVE(FT_1Set_1Transform)
         if (lpMatrix) {
             FT_Set_Transform((FT_Face)arg0, lpMatrix, lpDelta);
         }
+    } else {
+        FT_Set_Transform((FT_Face)arg0, NULL, lpDelta);
     }
 }
 

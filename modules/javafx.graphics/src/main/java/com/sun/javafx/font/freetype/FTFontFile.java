@@ -117,7 +117,7 @@ class FTFontFile extends PrismFontFile {
         return OSFreetype.FT_Outline_Decompose(face);
     }
 
-    synchronized void initGlyph(FTGlyph glyph, FTFontStrike strike) {
+    synchronized void initGlyph(FTGlyph glyph, FTFontStrike strike, int subPixel) {
         float size = strike.getSize();
         if (size == 0) {
             glyph.buffer = new byte[0];
@@ -130,17 +130,19 @@ class FTFontFile extends PrismFontFile {
         boolean lcd = strike.getAAMode() == FontResource.AA_LCD &&
                       FTFactory.LCD_SUPPORT;
 
-        int flags = OSFreetype.FT_LOAD_RENDER | OSFreetype.FT_LOAD_NO_HINTING | OSFreetype.FT_LOAD_NO_BITMAP;
+        int flags = OSFreetype.FT_LOAD_RENDER | OSFreetype.FT_LOAD_NO_BITMAP;
         FT_Matrix matrix = strike.matrix;
         if (matrix != null) {
             OSFreetype.FT_Set_Transform(face, matrix, 0, 0);
         } else {
-            flags |= OSFreetype.FT_LOAD_IGNORE_TRANSFORM;
+            OSFreetype.FT_Set_Transform(face, null, subPixel * 64 / FTFontStrike.SUBPIXEL_POSITIONS, 0);
         }
         if (lcd) {
-            flags |= OSFreetype.FT_LOAD_TARGET_LCD;
+            flags |= OSFreetype.FT_LOAD_NO_HINTING | OSFreetype.FT_LOAD_TARGET_LCD;
+        } else if (matrix != null) {
+            flags |= OSFreetype.FT_LOAD_NO_HINTING | OSFreetype.FT_LOAD_TARGET_NORMAL;
         } else {
-            flags |= OSFreetype.FT_LOAD_TARGET_NORMAL;
+            flags |= OSFreetype.FT_LOAD_TARGET_LIGHT;
         }
 
         int glyphCode = glyph.getGlyphCode();

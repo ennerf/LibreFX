@@ -40,6 +40,10 @@ class FTGlyph implements Glyph {
     float advanceY;
     float userAdvance;
     boolean lcd;
+    private final byte[][] buffers = new byte[FTFontStrike.SUBPIXEL_POSITIONS][];
+    private final FT_Bitmap[] bitmaps = new FT_Bitmap[FTFontStrike.SUBPIXEL_POSITIONS];
+    private final int[] lefts = new int[FTFontStrike.SUBPIXEL_POSITIONS];
+    private final int[] tops = new int[FTFontStrike.SUBPIXEL_POSITIONS];
 
     FTGlyph(FTFontStrike strike, int glyphCode, boolean drawAsShape) {
         this.strike = strike;
@@ -53,7 +57,23 @@ class FTGlyph implements Glyph {
 
     private void init() {
         if (bitmap != null) return;
-        strike.initGlyph(this);
+        select(0);
+    }
+
+    private void select(int subPixel) {
+        if (bitmaps[subPixel] == null) {
+            bitmap = null;
+            strike.initGlyph(this, subPixel);
+            buffers[subPixel] = buffer;
+            bitmaps[subPixel] = bitmap;
+            lefts[subPixel] = bitmap_left;
+            tops[subPixel] = bitmap_top;
+        } else {
+            buffer = buffers[subPixel];
+            bitmap = bitmaps[subPixel];
+            bitmap_left = lefts[subPixel];
+            bitmap_top = tops[subPixel];
+        }
     }
 
     @Override
@@ -83,7 +103,7 @@ class FTGlyph implements Glyph {
 
     @Override
     public byte[] getPixelData(int subPixel) {
-        init();
+        select(subPixel);
         return buffer;
     }
 
