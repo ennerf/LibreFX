@@ -60,6 +60,7 @@ public abstract class PrismFontFactory implements FontFactory {
 
     private static boolean lcdEnabled;
     private static float lcdContrast = -1;
+    private static int defaultFeatures;
     private static String jreFontDir;
     private static final String jreDefaultFont   = "Lucida Sans Regular";
     private static final String jreDefaultFontLC = "lucida sans regular";
@@ -129,6 +130,10 @@ public abstract class PrismFontFactory implements FontFactory {
         String lcdProp = System.getProperty("prism.lcdtext", defLCDProp);
         lcdEnabled = lcdProp.equals("true");
 
+        if (Boolean.parseBoolean(System.getProperty("prism.shapeAllText", "true"))) {
+            defaultFeatures = FontResource.KERN | FontResource.LIGA;
+        }
+
         s = System.getProperty("prism.cacheLayoutSize");
         if (s != null) {
             try {
@@ -155,6 +160,10 @@ public abstract class PrismFontFactory implements FontFactory {
         if (isMacOSX || isIOS) return CT_FACTORY;
         if (isLinux || isAndroid) return FT_FACTORY;
         return null;
+    }
+
+    public static int getDefaultFeatures() {
+        return defaultFeatures;
     }
 
     public static float getFontSizeLimit() {

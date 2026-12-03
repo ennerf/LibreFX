@@ -837,6 +837,17 @@ public class PrismTextLayout implements TextLayout {
         return GlyphLayoutManager.getInstance();
     }
 
+    private static boolean hasComplexScript(char[] chars) {
+        for (int i = 0; i < chars.length; ) {
+            int codePoint = Character.codePointAt(chars, i);
+            if (ScriptMapper.isComplexCharCode(codePoint)) {
+                return true;
+            }
+            i += Character.charCount(codePoint);
+        }
+        return false;
+    }
+
     private void shape(TextRun run, char[] chars, GlyphLayout layout) {
         FontStrike strike;
         PGFont font;
@@ -1217,7 +1228,7 @@ public class PrismTextLayout implements TextLayout {
 
         BreakIterator boundary = null;
         if (wrapWidth > 0) {
-            if ((flags & (FLAGS_HAS_COMPLEX | FLAGS_HAS_CJK)) != 0) {
+            if ((flags & FLAGS_HAS_CJK) != 0 || ((flags & FLAGS_HAS_COMPLEX) != 0 && hasComplexScript(chars))) {
                 boundary = BreakIterator.getLineInstance();
                 boundary.setText(new CharArrayIterator(chars));
             }
@@ -1345,8 +1356,9 @@ public class PrismTextLayout implements TextLayout {
                         } else {
                             System.arraycopy(runs, i + 1, runs, i + 2, runCount - i - 1);
                         }
-                        boolean atSpace = Character.isWhitespace(chars[breakOffset - 1])
-                                || Character.isWhitespace(chars[breakOffset]);
+                        int splitOffset = breakRun.getStart() + breakOffsetInRun;
+                        boolean atSpace = (splitOffset > 0 && Character.isWhitespace(chars[splitOffset - 1]))
+                                || (splitOffset < chars.length && Character.isWhitespace(chars[splitOffset]));
                         runs[i + 1] = breakRun.split(breakOffsetInRun, atSpace);
                         if (breakRun.isComplex()) {
                             shape(breakRun, chars, layout);

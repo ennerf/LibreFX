@@ -39,6 +39,7 @@ class PrismFont implements PGFont {
         this.fontResource = fontResource;
         this.name = name;
         this.fontSize = size;
+        this.features = PrismFontFactory.getDefaultFeatures();
     }
 
     @Override
