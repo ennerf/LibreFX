@@ -87,6 +87,10 @@ class FTFontFile extends PrismFontFile {
         }
     }
 
+    int fontIndex() {
+        return getFontIndex();
+    }
+
     @Override
     protected PrismFontStrike<?> createStrike(float size, BaseTransform transform,
                                               int aaMode, FontStrikeDesc desc) {

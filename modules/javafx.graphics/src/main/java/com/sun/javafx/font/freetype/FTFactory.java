@@ -85,13 +85,7 @@ public class FTFactory extends PrismFontFactory {
 
     @Override
     public GlyphLayout createGlyphLayout() {
-        if (OSFreetype.isPangoEnabled()) {
-            return new PangoGlyphLayout();
-        }
-        if (OSFreetype.isHarfbuzzEnabled()) {
-            return new HBGlyphLayout();
-        }
-        return new FTStubGlyphLayout();
+        return new HBGlyphLayout();
     }
 
     @Override
