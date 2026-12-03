@@ -89,7 +89,7 @@ class DWFontStrike extends PrismFontStrike<DWFontFile> {
                 float whole = (float) Math.floor(x);
                 point.x = whole;
                 int index = (int) ((x - whole) * SUBPIXEL_POSITIONS);
-                if (SUBPIXEL_Y) {
+                if (SUBPIXEL_Y || isUnhinted()) {
                     float y = point.y + 0.5f / SUBPIXEL_POSITIONS;
                     float wholeY = (float) Math.floor(y);
                     point.y = wholeY;

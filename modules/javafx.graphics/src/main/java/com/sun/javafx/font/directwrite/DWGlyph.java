@@ -31,6 +31,11 @@ import com.sun.javafx.font.PrismFontFactory;
 import com.sun.javafx.geom.Point2D;
 import com.sun.javafx.geom.RectBounds;
 import com.sun.javafx.geom.Shape;
+import com.sun.javafx.geom.transform.Affine2D;
+import com.sun.javafx.geom.transform.BaseTransform;
+import com.sun.prism.impl.shape.MaskData;
+import com.sun.prism.impl.shape.ShapeUtil;
+import java.nio.ByteBuffer;
 
 public class DWGlyph implements Glyph {
     private DWFontStrike strike;
@@ -58,7 +63,7 @@ public class DWGlyph implements Glyph {
         this.strike = strike;
         this.drawShapes = drawShapes;
         int n = DWFontStrike.SUBPIXEL_POSITIONS;
-        int size = DWFontStrike.SUBPIXEL_Y ? n * n : n;
+        int size = DWFontStrike.SUBPIXEL_Y || strike.isUnhinted() ? n * n : n;
         this.pixelData = new byte[size][];
         this.rects = new RECT[size];
 
@@ -100,6 +105,19 @@ public class DWGlyph implements Glyph {
 
     void checkBounds() {
         if (rect != null) return;
+        if (strike.isUnhinted()) {
+            rect = new RECT();
+            Shape shape = getOutline();
+            if (shape != null) {
+                RectBounds bounds = new RectBounds();
+                bounds = (RectBounds) getOutlineTransform(0, 0).transform(shape.getBounds(), bounds);
+                rect.left = (int) Math.floor(bounds.getMinX());
+                rect.top = (int) Math.floor(bounds.getMinY());
+                rect.right = (int) Math.ceil(bounds.getMaxX());
+                rect.bottom = (int) Math.ceil(bounds.getMaxY());
+            }
+            return;
+        }
         /* Note that when generating the glyph image this bounds will be
          * recomputed (respecting the correct subpixel alignment).
          */
@@ -150,6 +168,72 @@ public class DWGlyph implements Glyph {
             rect = new RECT();
         }
         return buffer;
+    }
+
+    private static final float GRAYSCALE_CONTRAST = 1f;
+    private static final float[] GAMMA_RATIOS = {
+        0.1469f * 0x10000 / (255 * 255), -0.8911f * 0x100 / 255,
+        1.4644f * 0x10000 / (255 * 255), -0.3234f * 0x100 / 255
+    };
+    private static final byte[][] CORRECTIONS = new byte[FontResource.AA_LUMINANCE_MAX + 1][];
+
+    private static byte[] getCorrection(int luminance) {
+        byte[] table = CORRECTIONS[luminance];
+        if (table == null) {
+            table = new byte[256];
+            float f = luminance / (float) FontResource.AA_LUMINANCE_MAX;
+            float k = GRAYSCALE_CONTRAST * Math.max(0, Math.min(1, 3 - 4 * f));
+            float[] g = GAMMA_RATIOS;
+            for (int i = 0; i < 256; i++) {
+                float a = i / 255f;
+                a = a * (k + 1) / (a * k + 1);
+                a = a + a * (1 - a) * ((g[0] * f + g[1]) * a + (g[2] * f + g[3]));
+                table[i] = (byte) Math.max(0, Math.min(255, Math.round(a * 255)));
+            }
+            CORRECTIONS[luminance] = table;
+        }
+        return table;
+    }
+
+    private Shape outline;
+
+    private Shape getOutline() {
+        if (outline == null) {
+            outline = getShape();
+        }
+        return outline == null || outline.getBounds().isEmpty() ? null : outline;
+    }
+
+    private BaseTransform getOutlineTransform(float subPixelX, float subPixelY) {
+        DWRITE_MATRIX matrix = strike.matrix;
+        return matrix == null
+                ? BaseTransform.getTranslateInstance(subPixelX, subPixelY)
+                : new Affine2D(matrix.m11, matrix.m12, matrix.m21, matrix.m22, subPixelX, subPixelY);
+    }
+
+    byte[] getOutlineMask(float subPixelX, float subPixelY) {
+        rect = new RECT();
+        Shape shape = getOutline();
+        if (shape == null) {
+            return new byte[0];
+        }
+        MaskData mask = ShapeUtil.rasterizeShape(shape, null, null, getOutlineTransform(subPixelX, subPixelY), true, true);
+        int w = mask.getWidth();
+        int h = mask.getHeight();
+        if (w <= 0 || h <= 0) {
+            return new byte[0];
+        }
+        rect.left = mask.getOriginX();
+        rect.top = mask.getOriginY();
+        rect.right = rect.left + w;
+        rect.bottom = rect.top + h;
+        byte[] correction = getCorrection(strike.getTextLuminance());
+        ByteBuffer buffer = mask.getMaskBuffer();
+        byte[] result = new byte[w * h];
+        for (int i = 0; i < result.length; i++) {
+            result[i] = correction[buffer.get(i) & 0xFF];
+        }
+        return result;
     }
 
     byte[] getD2DMask(float subPixelX, float subPixelY, boolean lcd) {
@@ -347,7 +431,7 @@ public class DWGlyph implements Glyph {
             float x = (subPixel % n) / (float) n;
             float y = (subPixel / n) / (float) n;
             pixelData[subPixel] = data = isLCDGlyph() ? getLCDMask(x, y) :
-                                                        getD2DMask(x, y, false);
+                    strike.isUnhinted() ? getOutlineMask(x, y) : getD2DMask(x, y, false);
             rects[subPixel] = rect;
         } else {
             rect = rects[subPixel];
