@@ -84,6 +84,14 @@ public class FTFactory extends PrismFontFactory {
     }
 
     @Override
+    protected PrismFontFile createFontFileInstance(String name, String filename,
+                                                   int fIndex, int instance, boolean register,
+                                                   boolean embedded, boolean copy)
+                                                   throws Exception {
+        return new FTFontFile(name, filename, fIndex, instance, register, embedded, copy);
+    }
+
+    @Override
     public GlyphLayout createGlyphLayout() {
         return new HBGlyphLayout();
     }

@@ -65,6 +65,8 @@ public class HBGlyphLayout extends GlyphLayout {
     private static final MethodHandle FACE_DESTROY = function("hb_face_destroy", FunctionDescriptor.ofVoid(ADDRESS));
     private static final MethodHandle FONT_CREATE = function("hb_font_create",
             FunctionDescriptor.of(ADDRESS, ADDRESS));
+    private static final MethodHandle FONT_SET_NAMED_INSTANCE = function("hb_font_set_var_named_instance",
+            FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT));
     private static final MethodHandle BUFFER_CREATE = function("hb_buffer_create", FunctionDescriptor.of(ADDRESS));
     private static final MethodHandle BUFFER_CLEAR = function("hb_buffer_clear_contents",
             FunctionDescriptor.ofVoid(ADDRESS));
@@ -121,6 +123,9 @@ public class HBGlyphLayout extends GlyphLayout {
             int upem = (int) FACE_GET_UPEM.invokeExact(face);
             MemorySegment font = (MemorySegment) FONT_CREATE.invokeExact(face);
             FACE_DESTROY.invokeExact(face);
+            if (file.getVariationInstance() > 0) {
+                FONT_SET_NAMED_INSTANCE.invokeExact(font, file.getVariationInstance() - 1);
+            }
             return upem > 0 ? new Font(font, upem) : NO_FONT;
         } catch (Throwable t) {
             throw new IllegalStateException(t);

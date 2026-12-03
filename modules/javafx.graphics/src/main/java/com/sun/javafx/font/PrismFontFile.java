@@ -717,6 +717,121 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
         return weight >= 1 && weight <= 1000 ? weight : (isBold ? 700 : 400);
     }
 
+    private static final int fvarTag = 0x66766172;
+    private static final int wghtTag = 0x77676874;
+    private int variationInstance;
+    private String[] variationNames;
+    private int[] variationWeights;
+
+    public int getVariationInstance() {
+        return variationInstance;
+    }
+
+    private synchronized void readVariations() {
+        if (variationNames != null) {
+            return;
+        }
+        String[] names = new String[0];
+        int[] weights = new int[0];
+        try {
+            Buffer fvar = readTable(fvarTag);
+            if (fvar != null) {
+                int axesOffset = fvar.getChar(4);
+                int axisCount = fvar.getChar(8);
+                int axisSize = fvar.getChar(10);
+                int instanceCount = fvar.getChar(12);
+                int instanceSize = fvar.getChar(14);
+                int weightAxis = -1;
+                for (int a = 0; a < axisCount; a++) {
+                    if (fvar.getInt(axesOffset + a * axisSize) == wghtTag) {
+                        weightAxis = a;
+                    }
+                }
+                int instancesOffset = axesOffset + axisCount * axisSize;
+                names = new String[instanceCount];
+                weights = new int[instanceCount];
+                for (int i = 0; i < instanceCount; i++) {
+                    int p = instancesOffset + i * instanceSize;
+                    names[i] = readName(fvar.getChar(p));
+                    weights[i] = weightAxis < 0 ? getWeight()
+                            : Math.round(fvar.getInt(p + 4 + weightAxis * 4) / 65536f);
+                }
+            }
+        } catch (RuntimeException e) {
+            names = new String[0];
+            weights = new int[0];
+        }
+        variationWeights = weights;
+        variationNames = names;
+    }
+
+    private String readName(int wantedID) {
+        Buffer buffer = readTable(nameTag);
+        if (buffer == null) {
+            return null;
+        }
+        int numRecords = buffer.getChar(2);
+        int stringPtr = buffer.getChar(4);
+        String found = null;
+        for (int i = 0; i < numRecords; i++) {
+            int record = 6 + i * 12;
+            int platformID = buffer.getChar(record);
+            int langID = buffer.getChar(record + 4);
+            if (buffer.getChar(record + 6) != wantedID) {
+                continue;
+            }
+            if (platformID != MS_PLATFORM_ID && platformID != UNICODE_PLATFORM_ID
+                    && platformID != MAC_PLATFORM_ID) {
+                continue;
+            }
+            boolean english = platformID == MS_PLATFORM_ID && langID == MS_ENGLISH_LOCALE_ID;
+            if (found != null && !english) {
+                continue;
+            }
+            int length = buffer.getChar(record + 8);
+            byte[] bytes = new byte[length];
+            buffer.get(stringPtr + buffer.getChar(record + 10), bytes, 0, length);
+            found = new String(bytes, platformID == MAC_PLATFORM_ID
+                    ? java.nio.charset.StandardCharsets.US_ASCII
+                    : java.nio.charset.StandardCharsets.UTF_16BE);
+            if (english) {
+                break;
+            }
+        }
+        return found;
+    }
+
+    public int findVariationInstance(String name) {
+        if (name == null) {
+            return 0;
+        }
+        readVariations();
+        String lcName = name.toLowerCase();
+        int best = 0;
+        int bestLength = 0;
+        for (int i = 0; i < variationNames.length; i++) {
+            String style = variationNames[i];
+            if (style != null && style.length() > bestLength
+                    && lcName.endsWith(" " + style.toLowerCase())) {
+                best = i + 1;
+                bestLength = style.length();
+            }
+        }
+        return best;
+    }
+
+    protected void setVariationInstance(int instance, String name) {
+        readVariations();
+        if (instance < 1 || instance > variationNames.length) {
+            return;
+        }
+        variationInstance = instance;
+        styleName = variationNames[instance - 1];
+        fullName = name;
+        weight = variationWeights[instance - 1];
+        isBold = weight >= 700;
+    }
+
     public String getTypographicFamilyName() {
         return typographicFamilyName != null ? typographicFamilyName : familyName;
     }

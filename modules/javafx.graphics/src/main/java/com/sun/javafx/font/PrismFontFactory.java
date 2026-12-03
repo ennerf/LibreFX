@@ -301,6 +301,13 @@ public abstract class PrismFontFactory implements FontFactory {
          return -1;
    }
 
+    protected PrismFontFile createFontFileInstance(String name, String filename,
+                                                   int fIndex, int instance, boolean register,
+                                                   boolean embedded, boolean copy)
+                                                   throws Exception {
+        return null;
+    }
+
     private PrismFontFile createFontResource(String name, String filename) {
         PrismFontFile[] pffArr =
             createFontResources(name, filename,
@@ -313,6 +320,23 @@ public abstract class PrismFontFactory implements FontFactory {
                    return pffArr[i];
                }
            }
+        }
+        for (int i = 0; i < pffArr.length; i++) {
+            int instance = pffArr[i].findVariationInstance(name);
+            if (instance > 0) {
+                try {
+                    PrismFontFile fr = createFontFileInstance(name, filename, pffArr[i].getFontIndex(),
+                                                              instance, true, false, false);
+                    if (fr != null) {
+                        storeInMap(name, fr);
+                        return fr;
+                    }
+                } catch (Exception e) {
+                    if (PrismFontFactory.debugFonts) {
+                        e.printStackTrace();
+                    }
+                }
+            }
         }
         // No exact match - we don't want to repeat the look up so
         // log this, but store the specified name as the key to
@@ -658,6 +682,14 @@ public abstract class PrismFontFactory implements FontFactory {
         return fr;
     }
 
+    private boolean hasTypographicFamily(String familyName) {
+        if (!isLinux || familyName == null || familyName.isEmpty()) {
+            return false;
+        }
+        getFullNameToFileMap();
+        return FontConfigManager.getTypographicFamily(familyName.toLowerCase()) != null;
+    }
+
     private static FontResource matchWeight(ArrayList<FontResource> faces, int weight, boolean italic) {
         boolean sameSlant = false;
         for (FontResource face : faces) {
@@ -702,7 +734,7 @@ public abstract class PrismFontFactory implements FontFactory {
     public synchronized PGFont createFont(String familyName, int weight,
                                           boolean italic, float size) {
         boolean bold = weight >= 700;
-        if (weight == 400 || weight == 700) {
+        if ((weight == 400 || weight == 700) && !hasTypographicFamily(familyName)) {
             return createFont(familyName, bold, italic, size);
         }
         if (familyName != null && !familyName.isEmpty() && !isExcluded(familyName)) {
@@ -728,7 +760,12 @@ public abstract class PrismFontFactory implements FontFactory {
             if (logFont != null) {
                 return logFont;
             }
-            fr = getFontResource(familyName, bold, italic, true);
+            if (hasTypographicFamily(familyName)) {
+                fr = getFontResource(familyName, bold ? 700 : 400, italic, true);
+            }
+            if (fr == null) {
+                fr = getFontResource(familyName, bold, italic, true);
+            }
         }
 
         if (fr == null) {

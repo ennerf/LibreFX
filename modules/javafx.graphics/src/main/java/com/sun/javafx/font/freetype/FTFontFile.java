@@ -58,6 +58,39 @@ class FTFontFile extends PrismFontFile {
         init();
     }
 
+    FTFontFile(String name, String filename, int fIndex, int instance, boolean register,
+               boolean embedded, boolean copy) throws Exception {
+        super(name, filename, fIndex, register, embedded, copy);
+        setVariationInstance(instance, name);
+        init();
+    }
+
+    private java.util.HashMap<Integer, Float> variableAdvances;
+
+    @Override
+    public float getAdvance(int glyphCode, float ptSize) {
+        if (getVariationInstance() == 0) {
+            return super.getAdvance(glyphCode, ptSize);
+        }
+        return variableAdvance(glyphCode) * ptSize;
+    }
+
+    private synchronized float variableAdvance(int glyphCode) {
+        if (variableAdvances == null) {
+            variableAdvances = new java.util.HashMap<>();
+        }
+        Float advance = variableAdvances.get(glyphCode);
+        if (advance == null) {
+            OSFreetype.FT_Set_Char_Size(face, 0, 1024 * 64, 72, 72);
+            OSFreetype.FT_Set_Transform(face, null, 0, 0);
+            OSFreetype.FT_Load_Glyph(face, glyphCode, OSFreetype.FT_LOAD_NO_HINTING | OSFreetype.FT_LOAD_NO_BITMAP);
+            FT_GlyphSlotRec glyphRec = OSFreetype.getGlyphSlot(face);
+            advance = glyphRec == null ? 0f : glyphRec.linearHoriAdvance / 65536.0f / 1024f;
+            variableAdvances.put(glyphCode, advance);
+        }
+        return advance;
+    }
+
     private synchronized void init() throws Exception {
         long[] ptr = new long[1];
         int error = OSFreetype.FT_Init_FreeType(ptr);
@@ -73,7 +106,7 @@ class FTFontFile extends PrismFontFile {
         int fontIndex = getFontIndex();
         /* Freetype expects 'a standard C string' */
         byte[] buffer = (file+"\0").getBytes();
-        error = OSFreetype.FT_New_Face(library, buffer, fontIndex, ptr);
+        error = OSFreetype.FT_New_Face(library, buffer, fontIndex | ((long) getVariationInstance() << 16), ptr);
         if (error != 0) {
             throw new Exception("FT_New_Face Failed error " + error +
                                 " Font File " + file +
