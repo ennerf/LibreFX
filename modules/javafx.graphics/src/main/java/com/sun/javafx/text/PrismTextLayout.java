@@ -29,7 +29,10 @@ import java.text.Bidi;
 import java.text.BreakIterator;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Hashtable;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javafx.scene.layout.Region;
 import javafx.scene.shape.PathElement;
@@ -848,6 +851,120 @@ public class PrismTextLayout implements TextLayout {
         return false;
     }
 
+    private record WordKey(FontResource resource, float size, int features, String text, boolean lookahead) {}
+
+    private record Word(int count, int[] glyphs, float[] positions, int[] indices) {}
+
+    private static final boolean WORD_CACHE =
+            Boolean.parseBoolean(System.getProperty("prism.shapeWordCache", "true"));
+    private static final int WORD_LENGTH_LIMIT = 32;
+    private static final int WORD_CACHE_SIZE = 10000;
+    private static final Map<WordKey, Word> WORDS = Collections.synchronizedMap(
+            new LinkedHashMap<>(1024, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<WordKey, Word> eldest) {
+                    return size() > WORD_CACHE_SIZE;
+                }
+            });
+
+    private static Word shapeWord(TextRun run, int start, int length, boolean lookahead, PGFont font,
+                                  FontStrike strike, char[] chars, GlyphLayout layout) {
+        int shapedLength = lookahead ? length + 1 : length;
+        WordKey key = shapedLength > WORD_LENGTH_LIMIT ? null
+                : new WordKey(font.getFontResource(), font.getSize(), font.getFeatures(),
+                        new String(chars, start, shapedLength), lookahead);
+        Word word = key == null ? null : WORDS.get(key);
+        if (word == null) {
+            TextRun shaped = new TextRun(start, shapedLength, run.getLevel(), true, run.getScript(),
+                    run.getTextSpan(), run.getSlot(), run.isCanonical());
+            layout.layout(shaped, font, strike, chars);
+            int total = shaped.glyphCount;
+            if ((shaped.flags & TextRun.FLAGS_COMPACT) != 0 || total == 0 || shaped.positions == null) {
+                return null;
+            }
+            int[] shapedIndices = shaped.charIndices;
+            int count = 0;
+            while (count < total && (shapedIndices == null ? count : shapedIndices[count]) < length) {
+                count++;
+            }
+            for (int i = count; i < total; i++) {
+                if ((shapedIndices == null ? i : shapedIndices[i]) < length) {
+                    return null;
+                }
+            }
+            if (lookahead && count == total) {
+                return null;
+            }
+            int[] indices = new int[count];
+            for (int i = 0; i < count; i++) {
+                indices[i] = shapedIndices == null ? i : shapedIndices[i];
+            }
+            word = new Word(count, Arrays.copyOf(shaped.gids, count),
+                    Arrays.copyOf(shaped.positions, (count + 1) << 1), indices);
+            if (key != null) {
+                WORDS.put(key, word);
+            }
+        }
+        return word;
+    }
+
+    private static void shapeWords(TextRun run, PGFont font, FontStrike strike, char[] chars, GlyphLayout layout) {
+        int start = run.getStart();
+        int length = run.getLength();
+        int end = start + length;
+        boolean simple = WORD_CACHE && run.isLeftToRight() && length > 0;
+        for (int i = start; simple && i < end; i++) {
+            char c = chars[i];
+            simple = !Character.isSurrogate(c) && !ScriptMapper.isComplexCharCode(c);
+        }
+        if (!simple) {
+            layout.layout(run, font, strike, chars);
+            return;
+        }
+        int[] glyphs = new int[length];
+        float[] positions = new float[(length + 1) << 1];
+        int[] indices = new int[length];
+        int count = 0;
+        float penX = 0;
+        for (int i = start; i < end; ) {
+            int wordStart = i;
+            while (i < end && chars[i] != ' ') {
+                i++;
+            }
+            if (i < end) {
+                i++;
+            }
+            Word word = shapeWord(run, wordStart, i - wordStart, i < end, font, strike, chars, layout);
+            if (word == null) {
+                layout.layout(run, font, strike, chars);
+                return;
+            }
+            if (count + word.count() > glyphs.length) {
+                int capacity = Math.max(count + word.count(), glyphs.length * 2);
+                glyphs = Arrays.copyOf(glyphs, capacity);
+                indices = Arrays.copyOf(indices, capacity);
+                positions = Arrays.copyOf(positions, (capacity + 1) << 1);
+            }
+            int offset = wordStart - start;
+            for (int g = 0; g < word.count(); g++) {
+                glyphs[count] = word.glyphs()[g];
+                indices[count] = word.indices()[g] + offset;
+                positions[count << 1] = penX + word.positions()[g << 1];
+                positions[(count << 1) + 1] = word.positions()[(g << 1) + 1];
+                count++;
+            }
+            penX += word.positions()[word.count() << 1];
+        }
+        if (count != glyphs.length) {
+            glyphs = Arrays.copyOf(glyphs, count);
+            indices = Arrays.copyOf(indices, count);
+            positions = Arrays.copyOf(positions, (count + 1) << 1);
+        }
+        positions[count << 1] = penX;
+        positions[(count << 1) + 1] = 0;
+        run.shape(count, glyphs, positions, indices);
+    }
+
     private void shape(TextRun run, char[] chars, GlyphLayout layout) {
         FontStrike strike;
         PGFont font;
@@ -905,7 +1022,7 @@ public class PrismTextLayout implements TextLayout {
         if (run.getGlyphCount() > 0) return;
         if (run.isComplex()) {
             /* Use GlyphLayout to shape complex text */
-            layout.layout(run, font, strike, chars);
+            shapeWords(run, font, strike, chars, layout);
         } else {
             FontResource fr = strike.getFontResource();
             int start = run.getStart();
