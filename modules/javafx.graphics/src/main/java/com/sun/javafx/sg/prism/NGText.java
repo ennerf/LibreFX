@@ -41,6 +41,10 @@ import com.sun.javafx.scene.text.GlyphList;
 import com.sun.javafx.text.TextRun;
 import com.sun.prism.Graphics;
 import com.sun.prism.paint.Color;
+import com.sun.prism.paint.Gradient;
+import com.sun.prism.paint.Paint;
+import com.sun.prism.paint.Stop;
+import java.util.List;
 
 public class NGText extends NGShape {
 
@@ -126,14 +130,39 @@ public class NGText extends NGShape {
                                           region.getMaxZ());
     }
 
+    private static float intensity(Color color) {
+        return 0.25f * color.getRed() + 0.5f * color.getGreen() + 0.25f * color.getBlue();
+    }
+
+    private static int luminance(Color color) {
+        return Math.round(intensity(color) * FontResource.AA_LUMINANCE_MAX);
+    }
+
     private int textLuminance() {
-        if (!PrismFontFactory.isWindows || mode != Mode.FILL || !(fillPaint instanceof Color)) {
+        if (!PrismFontFactory.isWindows || mode != Mode.FILL) {
             return 0;
         }
-        Color color = (Color) fillPaint;
-        float intensity = 0.25f * color.getRed() + 0.5f * color.getGreen() + 0.25f * color.getBlue();
-        return Math.round(intensity * FontResource.AA_LUMINANCE_MAX);
+        if (fillPaint instanceof Color color) {
+            return luminance(color);
+        }
+        if (fillPaint instanceof Gradient gradient) {
+            List<Stop> stops = gradient.getStops();
+            float sum = 0;
+            float span = 0;
+            for (int i = 1; i < stops.size(); i++) {
+                float width = stops.get(i).getOffset() - stops.get(i - 1).getOffset();
+                sum += width * (intensity(stops.get(i).getColor()) + intensity(stops.get(i - 1).getColor())) / 2;
+                span += width;
+            }
+            if (span <= 0) {
+                return stops.isEmpty() ? 0 : luminance(stops.get(0).getColor());
+            }
+            return Math.round(sum / span * FontResource.AA_LUMINANCE_MAX);
+        }
+        return 0;
     }
+
+    private FontStrike selectionStrike;
 
     private static boolean sameMode(FontStrike strike, int smoothingType) {
         boolean unhinted = smoothingType == FontResource.AA_GREYSCALE_UNHINTED;
@@ -289,6 +318,13 @@ public class NGText extends NGShape {
         if (selectionStart != selectionEnd && selectionPaint instanceof Color) {
             selectionColor = (Color)selectionPaint;
         }
+        selectionStrike = null;
+        if (selectionColor != null && PrismFontFactory.isWindows && mode == Mode.FILL && fillPaint instanceof Color
+                && strike.getAAMode() == FontResource.AA_GREYSCALE && !strike.drawAsShapes()
+                && luminance(selectionColor) != luminance) {
+            int mode = strike.isUnhinted() ? FontResource.AA_GREYSCALE_UNHINTED : FontResource.AA_GREYSCALE;
+            selectionStrike = font.getStrike(tx, mode | (luminance(selectionColor) << FontResource.AA_LUMINANCE_SHIFT));
+        }
 
         BaseBounds clipBds = null;
         if (getClipNode() != null) {
@@ -355,10 +391,21 @@ public class NGText extends NGShape {
             if ((op & TEXT) != 0 && run.getGlyphCount() > 0) {
                 if (((op & FILL) != 0) || isEmojiRun(run, strike)) {
                     int start = run.getStart();
-                    g.drawString(run, strike, x, y,
-                                 selectionColor,
-                                 selectionStart - start,
-                                 selectionEnd - start);
+                    if (selectionStrike != null && (op & FILL) != 0 && !isEmojiRun(run, strike)
+                            && selectionStart < start + run.getLength() && selectionEnd > start) {
+                        g.drawString(run, strike, x, y, Color.TRANSPARENT,
+                                     selectionStart - start, selectionEnd - start);
+                        Paint paint = g.getPaint();
+                        g.setPaint(Color.TRANSPARENT);
+                        g.drawString(run, selectionStrike, x, y, selectionColor,
+                                     selectionStart - start, selectionEnd - start);
+                        g.setPaint(paint);
+                    } else {
+                        g.drawString(run, strike, x, y,
+                                     selectionColor,
+                                     selectionStart - start,
+                                     selectionEnd - start);
+                    }
                 } else {
                     BaseTransform t = BaseTransform.getTranslateInstance(x, y);
                     if ((op & SHAPE_FILL) != 0) {
