@@ -671,8 +671,9 @@ public abstract class PrismFontFactory implements FontFactory {
             }
         }
         getFullNameToFileMap();
-        ArrayList<String> family = findTypographicFamily(lcFamilyName);
-        if (family == null) {
+        boolean embedded = !faces.isEmpty();
+        ArrayList<String> family = embedded ? null : findTypographicFamily(lcFamilyName);
+        if (family == null && !embedded) {
             family = familyToFontListMap.get(lcFamilyName);
             if (!isLinux) {
                 for (PrismFontFile face : getFamilyFiles(familyName)) {
@@ -884,6 +885,9 @@ public abstract class PrismFontFactory implements FontFactory {
                 continue;
             }
             int rank = weightRank(weight, face.getWeight());
+            if (face instanceof PrismFontFile file) {
+                rank += Math.round(Math.abs(file.getWidthPercent() - 100) * 10) * 10000;
+            }
             if (rank < bestRank || (rank == bestRank && hasFixedOpticalSize(best) && !hasFixedOpticalSize(face))) {
                 bestRank = rank;
                 best = face;
@@ -926,6 +930,10 @@ public abstract class PrismFontFactory implements FontFactory {
                 synthetic = face;
             } else {
                 synthetic.setSynthesis(synthesis);
+                String lcName = synthetic.getFullName().toLowerCase();
+                if (!fontResourceMap.containsKey(lcName)) {
+                    storeInMap(lcName, synthetic);
+                }
                 synthetic.setFixedOpticalSize(face.hasFixedOpticalSize());
                 if (face.isEmbeddedFont()) {
                     addTmpFont(synthetic);
@@ -1876,6 +1884,23 @@ public abstract class PrismFontFactory implements FontFactory {
      * and subsequently, disposal of native resources, once any existing
      * strong refs by the application are released.
      */
+    private void removeWeightLookups(String familyName) {
+        if (familyName == null) {
+            return;
+        }
+        String prefix = familyName.toLowerCase() + ".";
+        fontResourceMap.keySet().removeIf(key -> isWeightLookup(key, prefix));
+        compResourceMap.keySet().removeIf(key -> isWeightLookup(key, prefix));
+        if (syntheticComposites != null) {
+            syntheticComposites.keySet().removeIf(key -> key.startsWith(prefix));
+        }
+    }
+
+    private static boolean isWeightLookup(String key, String prefix) {
+        return key.startsWith(prefix) && key.length() > prefix.length()
+                && Character.isDigit(key.charAt(prefix.length()));
+    }
+
     private void removeEmbeddedFont(String name) {
         PrismFontFile font = embeddedFonts.get(name);
         if (font == null) {
@@ -2001,6 +2026,8 @@ public abstract class PrismFontFactory implements FontFactory {
                 variationInstances.remove(fr);
             }
             getVariationInstances(fr);
+            removeWeightLookups(family);
+            removeWeightLookups(fr.getTypographicFamilyName());
             family = family + dotStyleStr(fr.isBold(), fr.isItalic());
             storeInMap(family, fr);
             /* The remove call is to assist the case where we have

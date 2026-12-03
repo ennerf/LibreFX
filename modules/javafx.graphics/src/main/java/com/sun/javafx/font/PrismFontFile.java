@@ -64,6 +64,18 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
     String familyName;           /* Family font name (English) */
     private String typographicFamilyName;
     private int weight;
+    private int widthClass = 5;
+    private int widthAxis = -1;
+
+    private static final float[] WIDTH_PERCENT = {100, 50, 62.5f, 75, 87.5f, 100, 112.5f, 125, 150, 200};
+
+    public float getWidthPercent() {
+        readVariations();
+        if (widthAxis >= 0 && variationInstance > 0) {
+            return instanceCoords[variationInstance - 1][widthAxis];
+        }
+        return WIDTH_PERCENT[widthClass >= 1 && widthClass <= 9 ? widthClass : 5];
+    }
     protected String fullName;   /* Full font name (English)   */
     String psName;               /* PostScript font name       */
     String localeFamilyName;
@@ -697,6 +709,7 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
             isItalic = (fsSelection & fsSelectionItalicBit) != 0;
             isBold   = (fsSelection & fsSelectionBoldBit) != 0;
             weight = os_2Table.getChar(4) & 0xffff;
+            widthClass = os_2Table.getChar(6) & 0xffff;
         } else {
             DirectoryEntry headDE = getDirectoryEntry(headTag);
             Buffer headTable = filereader.readBlock(headDE.offset,
@@ -719,6 +732,7 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
 
     private static final int fvarTag = 0x66766172;
     private static final int wghtTag = 0x77676874;
+    private static final int wdthTag = 0x77647468;
     private int variationInstance;
     private String[] variationNames;
     private int[] variationWeights;
@@ -775,13 +789,18 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
     public void setSynthesis(int synthesis) {
         this.synthesis = synthesis;
         String style = styleName == null || styleName.equalsIgnoreCase("regular") ? "" : styleName;
+        String name = fullName.toLowerCase().endsWith(" regular")
+                ? fullName.substring(0, fullName.length() - " regular".length()) : fullName;
         if ((synthesis & SYNTHETIC_BOLD) != 0) {
             style += " Bold";
+            name += " Bold";
         }
         if ((synthesis & SYNTHETIC_ITALIC) != 0) {
             style += " Italic";
+            name += " Italic";
         }
         styleName = style.trim();
+        fullName = name;
     }
 
     private boolean fixedOpticalSize;
@@ -824,6 +843,7 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
                 int instanceSize = fvar.getChar(14);
                 int weightAxis = -1;
                 int optical = -1;
+                int width = -1;
                 float[] defaults = new float[axisCount];
                 int[] tags = new int[axisCount];
                 for (int a = 0; a < axisCount; a++) {
@@ -833,6 +853,8 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
                     defaults[a] = fvar.getInt(axis + 8) / 65536f;
                     if (tag == wghtTag) {
                         weightAxis = a;
+                    } else if (tag == wdthTag) {
+                        width = a;
                     } else if (tag == opszTag) {
                         optical = a;
                         opticalMin = fvar.getInt(axis + 4) / 65536f;
@@ -856,6 +878,7 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
                 axisTags = tags;
                 instanceCoords = coords;
                 opticalAxis = optical;
+                widthAxis = width;
             }
         } catch (RuntimeException e) {
             opticalAxis = -1;

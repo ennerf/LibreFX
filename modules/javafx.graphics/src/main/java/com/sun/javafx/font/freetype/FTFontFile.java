@@ -246,15 +246,31 @@ class FTFontFile extends PrismFontFile {
             return;
         }
         applyVariations(size);
-        OSFreetype.FT_Set_Char_Size(face, (int)(size * strike.scaleX * 64), (int)(size * strike.scaleY * 64), 72, 72);
+        boolean bold = (getSynthesis() & SYNTHETIC_BOLD) != 0;
+        boolean italic = (getSynthesis() & SYNTHETIC_ITALIC) != 0;
+        FT_Matrix matrix = strike.matrix;
+        float boldScale = 1;
+        if (bold && matrix != null) {
+            double determinant = (double) matrix.xx * matrix.yy - (double) matrix.xy * matrix.yx;
+            boldScale = (float) (Math.sqrt(Math.abs(determinant)) / 65536.0);
+            if (boldScale > 0 && boldScale != 1) {
+                FT_Matrix normalized = new FT_Matrix();
+                normalized.xx = Math.round(matrix.xx / boldScale);
+                normalized.xy = Math.round(matrix.xy / boldScale);
+                normalized.yx = Math.round(matrix.yx / boldScale);
+                normalized.yy = Math.round(matrix.yy / boldScale);
+                matrix = normalized;
+            } else {
+                boldScale = 1;
+            }
+        }
+        OSFreetype.FT_Set_Char_Size(face, (int)(size * strike.scaleX * boldScale * 64),
+                                    (int)(size * strike.scaleY * boldScale * 64), 72, 72);
 
         boolean lcd = strike.getAAMode() == FontResource.AA_LCD &&
                       FTFactory.LCD_SUPPORT;
 
-        boolean bold = (getSynthesis() & SYNTHETIC_BOLD) != 0;
-        boolean italic = (getSynthesis() & SYNTHETIC_ITALIC) != 0;
         int flags = (bold ? 0 : OSFreetype.FT_LOAD_RENDER) | OSFreetype.FT_LOAD_NO_BITMAP;
-        FT_Matrix matrix = strike.matrix;
         FT_Matrix slanted = matrix;
         if (italic) {
             slanted = new FT_Matrix();
@@ -347,7 +363,7 @@ class FTFontFile extends PrismFontFile {
         FT_GlyphSlotRec advances = unchanged != null ? unchanged : glyphRec;
         glyph.advanceX = advances.advance_x / 64f;    /* Fixed 26.6*/
         glyph.advanceY = advances.advance_y / 64f;
-        glyph.userAdvance = advances.linearHoriAdvance / 65536.0f / strike.scaleX; /* Fixed 16.16 */
+        glyph.userAdvance = advances.linearHoriAdvance / 65536.0f / strike.scaleX / boldScale; /* Fixed 16.16 */
         glyph.lcd = lcd;
     }
 }
