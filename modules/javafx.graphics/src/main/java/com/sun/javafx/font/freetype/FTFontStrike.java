@@ -25,6 +25,7 @@
 
 package com.sun.javafx.font.freetype;
 
+import com.sun.glass.ui.Screen;
 import com.sun.javafx.font.DisposerRecord;
 import com.sun.javafx.font.FontResource;
 import com.sun.javafx.font.FontStrikeDesc;
@@ -37,6 +38,7 @@ import com.sun.javafx.geom.transform.BaseTransform;
 
 class FTFontStrike extends PrismFontStrike<FTFontFile> {
     static final int SUBPIXEL_POSITIONS = 4;
+    private static final float SUBPIXEL_SIZE_LIMIT = 48;
     private static final boolean SUBPIXEL =
             (PrismFontFactory.getFontFactory().getSubPixelMode() & PrismFontFactory.SUB_PIXEL_ON) != 0;
     FT_Matrix matrix;
@@ -52,7 +54,8 @@ class FTFontStrike extends PrismFontStrike<FTFontFile> {
             drawShapes = size > maxDim;
         } else {
             BaseTransform tx2d = getTransform();
-            if (tx2d.getMxy() == 0 && tx2d.getMyx() == 0 && tx2d.getMxx() > 0 && tx2d.getMyy() > 0) {
+            if (tx2d.getMxy() == 0 && tx2d.getMyx() == 0 && tx2d.getMxx() == tx2d.getMyy()
+                    && isScreenScale((float) tx2d.getMxx())) {
                 scaleX = (float) tx2d.getMxx();
                 scaleY = (float) tx2d.getMyy();
             } else {
@@ -72,6 +75,15 @@ class FTFontStrike extends PrismFontStrike<FTFontFile> {
                 drawShapes = true;
             }
         }
+    }
+
+    private static boolean isScreenScale(float scale) {
+        for (Screen screen : Screen.getScreens()) {
+            if (Math.abs(screen.getRecommendedOutputScaleX() - scale) < 0.001f) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -97,7 +109,8 @@ class FTFontStrike extends PrismFontStrike<FTFontFile> {
 
     @Override
     public int getQuantizedPosition(Point2D point) {
-        if (SUBPIXEL && matrix == null && getAAMode() == FontResource.AA_GREYSCALE) {
+        if (SUBPIXEL && matrix == null && getAAMode() == FontResource.AA_GREYSCALE
+                && getSize() * scaleX < SUBPIXEL_SIZE_LIMIT) {
             float x = point.x + 0.5f / SUBPIXEL_POSITIONS;
             float whole = (float) Math.floor(x);
             point.x = whole;

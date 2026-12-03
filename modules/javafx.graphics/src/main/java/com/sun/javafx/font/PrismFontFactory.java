@@ -56,7 +56,7 @@ public abstract class PrismFontFactory implements FontFactory {
     public static final int SUB_PIXEL_ON = 1;
     public static final int SUB_PIXEL_Y = 2;
     public static final int SUB_PIXEL_NATIVE = 4;
-    private static float fontSizeLimit = 80f;
+    private static float fontSizeLimit = 256f;
 
     private static boolean lcdEnabled;
     private static float lcdContrast = -1;

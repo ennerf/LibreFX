@@ -331,9 +331,9 @@ public final class PrismSettings {
 
         disableEffects = getBoolean(systemProperties, "prism.disableEffects", false);
 
-        glyphCacheWidth = getInt(systemProperties, "prism.glyphCacheWidth", 1024,
+        glyphCacheWidth = getInt(systemProperties, "prism.glyphCacheWidth", 2048,
                 "Try -Dprism.glyphCacheWidth=<number>");
-        glyphCacheHeight = getInt(systemProperties, "prism.glyphCacheHeight", 1024,
+        glyphCacheHeight = getInt(systemProperties, "prism.glyphCacheHeight", 2048,
                 "Try -Dprism.glyphCacheHeight=<number>");
 
         /*
