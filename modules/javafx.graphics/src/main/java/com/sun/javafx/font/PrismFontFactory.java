@@ -649,7 +649,7 @@ public abstract class PrismFontFactory implements FontFactory {
             }
         }
         getFullNameToFileMap();
-        ArrayList<String> family = isLinux ? FontConfigManager.getTypographicFamily(lcFamilyName) : null;
+        ArrayList<String> family = findTypographicFamily(lcFamilyName);
         if (family == null) {
             family = familyToFontListMap.get(lcFamilyName);
         }
@@ -682,12 +682,27 @@ public abstract class PrismFontFactory implements FontFactory {
         return fr;
     }
 
+    protected ArrayList<String> getTypographicFamily(String lcFamilyName) {
+        return isLinux ? FontConfigManager.getTypographicFamily(lcFamilyName) : null;
+    }
+
+    private ArrayList<String> findTypographicFamily(String lcFamilyName) {
+        ArrayList<String> family = getTypographicFamily(lcFamilyName);
+        if (family != null && !isLinux) {
+            ArrayList<String> legacy = familyToFontListMap.get(lcFamilyName);
+            if (legacy != null && legacy.size() >= family.size()) {
+                return null;
+            }
+        }
+        return family;
+    }
+
     private boolean hasTypographicFamily(String familyName) {
-        if (!isLinux || familyName == null || familyName.isEmpty()) {
+        if (familyName == null || familyName.isEmpty()) {
             return false;
         }
         getFullNameToFileMap();
-        return FontConfigManager.getTypographicFamily(familyName.toLowerCase()) != null;
+        return findTypographicFamily(familyName.toLowerCase()) != null;
     }
 
     private static FontResource matchWeight(ArrayList<FontResource> faces, int weight, boolean italic) {

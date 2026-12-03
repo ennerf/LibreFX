@@ -31,6 +31,8 @@ import com.sun.javafx.font.PrismFontFactory;
 import com.sun.javafx.font.PrismFontFile;
 import com.sun.javafx.text.GlyphLayout;
 import com.sun.prism.GraphicsPipeline;
+import java.util.ArrayList;
+import java.util.HashMap;
 
 public class DWFactory extends PrismFontFactory {
 
@@ -67,6 +69,54 @@ public class DWFactory extends PrismFontFactory {
                                            throws Exception {
         return new DWFontFile(name, filename, fIndex, register,
                               embedded, copy);
+    }
+
+    private final HashMap<String, ArrayList<String>> typographicFamilies = new HashMap<>();
+
+    private static String getName(IDWriteLocalizedStrings strings) {
+        if (strings == null) {
+            return null;
+        }
+        int index = strings.FindLocaleName("en-us");
+        String name = index >= 0 ? strings.GetString(index, strings.GetStringLength(index)) : null;
+        strings.Release();
+        return name;
+    }
+
+    @Override
+    protected ArrayList<String> getTypographicFamily(String lcFamilyName) {
+        if (typographicFamilies.containsKey(lcFamilyName)) {
+            return typographicFamilies.get(lcFamilyName);
+        }
+        ArrayList<String> names = null;
+        IDWriteFontCollection collection = getFontCollection();
+        int index = collection == null ? -1 : collection.FindFamilyName(lcFamilyName);
+        IDWriteFontFamily family = index >= 0 ? collection.GetFontFamily(index) : null;
+        if (family != null) {
+            ArrayList<String> normal = new ArrayList<>();
+            ArrayList<String> other = new ArrayList<>();
+            int count = family.GetFontCount();
+            for (int i = 0; i < count; i++) {
+                IDWriteFont font = family.GetFont(i);
+                if (font == null) {
+                    continue;
+                }
+                if (font.GetSimulations() == OS.DWRITE_FONT_SIMULATIONS_NONE) {
+                    String name = getName(font.GetInformationalStrings(OS.DWRITE_INFORMATIONAL_STRING_FULL_NAME));
+                    if (name != null) {
+                        (font.GetStretch() == OS.DWRITE_FONT_STRETCH_NORMAL ? normal : other).add(name);
+                    }
+                }
+                font.Release();
+            }
+            family.Release();
+            names = normal.isEmpty() ? other : normal;
+            if (names.isEmpty()) {
+                names = null;
+            }
+        }
+        typographicFamilies.put(lcFamilyName, names);
+        return names;
     }
 
     @Override public GlyphLayout createGlyphLayout() {
