@@ -1345,7 +1345,9 @@ public class PrismTextLayout implements TextLayout {
                         } else {
                             System.arraycopy(runs, i + 1, runs, i + 2, runCount - i - 1);
                         }
-                        runs[i + 1] = breakRun.split(breakOffsetInRun);
+                        boolean atSpace = Character.isWhitespace(chars[breakOffset - 1])
+                                || Character.isWhitespace(chars[breakOffset]);
+                        runs[i + 1] = breakRun.split(breakOffsetInRun, atSpace);
                         if (breakRun.isComplex()) {
                             shape(breakRun, chars, layout);
                         }

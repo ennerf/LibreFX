@@ -25,6 +25,7 @@
 
 package com.sun.javafx.text;
 
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 import com.sun.javafx.font.CharToGlyphMapper;
 import com.sun.javafx.geom.Point2D;
@@ -460,6 +461,11 @@ public class TextRun implements GlyphList {
     }
 
     public TextRun split(int offset) {
+        return split(offset, false);
+    }
+
+    public TextRun split(int offset, boolean keepShape) {
+        int splitGlyph = keepShape ? findSplitGlyph(offset) : -1;
         int newLength = length - offset;
         length = offset;
         boolean complex = isComplex();
@@ -498,10 +504,49 @@ public class TextRun implements GlyphList {
                 newRun.shape(newLength, newGlyphs, newPos, null);
             }
             /* ignore glyphData array as it is only used for complex text */
+        } else if (splitGlyph != -1) {
+            int newCount = glyphCount - splitGlyph;
+            int[] newGlyphs = Arrays.copyOfRange(gids, splitGlyph, glyphCount);
+            int[] newIndices = new int[newCount];
+            float[] newPos = new float[(newCount + 1) << 1];
+            float x = positions[splitGlyph << 1];
+            for (int i = 0; i < newCount; i++) {
+                newIndices[i] = charIndices[splitGlyph + i] - offset;
+            }
+            for (int i = 0; i <= newCount; i++) {
+                newPos[i << 1] = positions[(splitGlyph + i) << 1] - x;
+                newPos[(i << 1) + 1] = positions[((splitGlyph + i) << 1) + 1];
+            }
+            newRun.shape(newCount, newGlyphs, newPos, newIndices);
+            gids = Arrays.copyOf(gids, splitGlyph);
+            charIndices = Arrays.copyOf(charIndices, splitGlyph);
+            positions = Arrays.copyOf(positions, (splitGlyph + 1) << 1);
+            glyphCount = splitGlyph;
+            width = -1;
         } else {
             reset();
         }
         return newRun;
+    }
+
+    private int findSplitGlyph(int offset) {
+        if (!isComplex() || !isLeftToRight() || glyphCount == 0 || charIndices == null
+                || positions == null || (flags & FLAGS_COMPACT) != 0) {
+            return -1;
+        }
+        int glyph = 0;
+        while (glyph < glyphCount && charIndices[glyph] < offset) {
+            glyph++;
+        }
+        if (glyph == 0 || glyph == glyphCount) {
+            return -1;
+        }
+        for (int i = glyph; i < glyphCount; i++) {
+            if (charIndices[i] < offset) {
+                return -1;
+            }
+        }
+        return glyph;
     }
 
     public void merge(TextRun run) {
