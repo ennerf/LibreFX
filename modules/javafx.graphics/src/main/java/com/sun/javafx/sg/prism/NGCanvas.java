@@ -362,7 +362,7 @@ public class NGCanvas extends NGNode {
             hPS = Math.max(screenAccessor.getRecommendedOutputScaleX(screen), hPS);
             hPS = Math.max(screenAccessor.getRecommendedOutputScaleY(screen), hPS);
         }
-        highestPixelScale = (float) Math.ceil(hPS);
+        highestPixelScale = hPS;
 
         cv = new RenderBuf(InitType.PRESERVE_UPPER_LEFT);
         temp = new RenderBuf(InitType.CLEAR);
