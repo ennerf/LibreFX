@@ -722,9 +722,35 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
     private int variationInstance;
     private String[] variationNames;
     private int[] variationWeights;
+    private static final int opszTag = 0x6F70737A;
+    private int opticalAxis = -1;
+    private float opticalMin;
+    private float opticalMax;
+    private float[] axisDefaults = new float[0];
+    private float[][] instanceCoords = new float[0][];
 
     public int getVariationInstance() {
         return variationInstance;
+    }
+
+    public float getOpticalSize(float size) {
+        readVariations();
+        if (opticalAxis < 0) {
+            return -1;
+        }
+        float points = Math.round(size * 0.75f * 2) / 2f;
+        return Math.max(opticalMin, Math.min(opticalMax, points));
+    }
+
+    public float[] getVariationCoords(float size) {
+        float opticalSize = getOpticalSize(size);
+        if (opticalSize < 0) {
+            return null;
+        }
+        float[] coords = variationInstance > 0 ? instanceCoords[variationInstance - 1] : axisDefaults;
+        coords = coords.clone();
+        coords[opticalAxis] = opticalSize;
+        return coords;
     }
 
     private synchronized void readVariations() {
@@ -742,22 +768,39 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
                 int instanceCount = fvar.getChar(12);
                 int instanceSize = fvar.getChar(14);
                 int weightAxis = -1;
+                int optical = -1;
+                float[] defaults = new float[axisCount];
                 for (int a = 0; a < axisCount; a++) {
-                    if (fvar.getInt(axesOffset + a * axisSize) == wghtTag) {
+                    int axis = axesOffset + a * axisSize;
+                    int tag = fvar.getInt(axis);
+                    defaults[a] = fvar.getInt(axis + 8) / 65536f;
+                    if (tag == wghtTag) {
                         weightAxis = a;
+                    } else if (tag == opszTag) {
+                        optical = a;
+                        opticalMin = fvar.getInt(axis + 4) / 65536f;
+                        opticalMax = fvar.getInt(axis + 12) / 65536f;
                     }
                 }
                 int instancesOffset = axesOffset + axisCount * axisSize;
                 names = new String[instanceCount];
                 weights = new int[instanceCount];
+                float[][] coords = new float[instanceCount][axisCount];
                 for (int i = 0; i < instanceCount; i++) {
                     int p = instancesOffset + i * instanceSize;
                     names[i] = readName(fvar.getChar(p));
                     weights[i] = weightAxis < 0 ? getWeight()
                             : Math.round(fvar.getInt(p + 4 + weightAxis * 4) / 65536f);
+                    for (int a = 0; a < axisCount; a++) {
+                        coords[i][a] = fvar.getInt(p + 4 + a * 4) / 65536f;
+                    }
                 }
+                axisDefaults = defaults;
+                instanceCoords = coords;
+                opticalAxis = optical;
             }
         } catch (RuntimeException e) {
+            opticalAxis = -1;
             names = new String[0];
             weights = new int[0];
         }

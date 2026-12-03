@@ -25,6 +25,13 @@
 
 package com.sun.javafx.font.freetype;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.foreign.ValueLayout;
+import java.lang.foreign.SymbolLookup;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.Linker;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Arena;
 import com.sun.javafx.font.Disposer;
 import com.sun.javafx.font.FontResource;
 import com.sun.javafx.font.FontStrikeDesc;
@@ -65,28 +72,60 @@ class FTFontFile extends PrismFontFile {
         init();
     }
 
-    private java.util.HashMap<Integer, Float> variableAdvances;
+    private static final class Variations {
+        static final MethodHandle SET_COORDS = Linker.nativeLinker().downcallHandle(
+                SymbolLookup.libraryLookup("libfreetype.so.6", Arena.global())
+                        .find("FT_Set_Var_Design_Coordinates").orElseThrow(),
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
+                        ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    }
+
+    private float[] appliedCoords;
+
+    private void applyVariations(float size) {
+        float[] coords = getVariationCoords(size);
+        if (coords == null || java.util.Arrays.equals(coords, appliedCoords)) {
+            return;
+        }
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment fixed = arena.allocate(ValueLayout.JAVA_LONG, coords.length);
+            for (int i = 0; i < coords.length; i++) {
+                fixed.setAtIndex(ValueLayout.JAVA_LONG, i, Math.round(coords[i] * 65536.0));
+            }
+            int error = (int) Variations.SET_COORDS.invokeExact(face, coords.length, fixed);
+            if (error == 0) {
+                appliedCoords = coords;
+            }
+        } catch (Throwable t) {
+            throw new IllegalStateException(t);
+        }
+    }
+
+    private java.util.HashMap<Long, Float> variableAdvances;
 
     @Override
     public float getAdvance(int glyphCode, float ptSize) {
-        if (getVariationInstance() == 0) {
+        float opticalSize = getOpticalSize(ptSize);
+        if (getVariationInstance() == 0 && opticalSize < 0) {
             return super.getAdvance(glyphCode, ptSize);
         }
-        return variableAdvance(glyphCode) * ptSize;
+        return variableAdvance(glyphCode, ptSize, opticalSize) * ptSize;
     }
 
-    private synchronized float variableAdvance(int glyphCode) {
+    private synchronized float variableAdvance(int glyphCode, float size, float opticalSize) {
         if (variableAdvances == null) {
             variableAdvances = new java.util.HashMap<>();
         }
-        Float advance = variableAdvances.get(glyphCode);
+        long key = ((long) Float.floatToIntBits(opticalSize) << 32) | (glyphCode & 0xffffffffL);
+        Float advance = variableAdvances.get(key);
         if (advance == null) {
+            applyVariations(size);
             OSFreetype.FT_Set_Char_Size(face, 0, 1024 * 64, 72, 72);
             OSFreetype.FT_Set_Transform(face, null, 0, 0);
             OSFreetype.FT_Load_Glyph(face, glyphCode, OSFreetype.FT_LOAD_NO_HINTING | OSFreetype.FT_LOAD_NO_BITMAP);
             FT_GlyphSlotRec glyphRec = OSFreetype.getGlyphSlot(face);
             advance = glyphRec == null ? 0f : glyphRec.linearHoriAdvance / 65536.0f / 1024f;
-            variableAdvances.put(glyphCode, advance);
+            variableAdvances.put(key, advance);
         }
         return advance;
     }
@@ -148,6 +187,7 @@ class FTFontFile extends PrismFontFile {
 
     synchronized Path2D createGlyphOutline(int gc, float size) {
         int size26dot6 = (int)(size * 64);
+        applyVariations(size);
         OSFreetype.FT_Set_Char_Size(face, 0, size26dot6, 72, 72);
         int flags = OSFreetype.FT_LOAD_NO_HINTING | OSFreetype.FT_LOAD_NO_BITMAP | OSFreetype.FT_LOAD_IGNORE_TRANSFORM;
         OSFreetype.FT_Load_Glyph(face, gc, flags);
@@ -161,6 +201,7 @@ class FTFontFile extends PrismFontFile {
             glyph.bitmap = new FT_Bitmap();
             return;
         }
+        applyVariations(size);
         OSFreetype.FT_Set_Char_Size(face, (int)(size * strike.scaleX * 64), (int)(size * strike.scaleY * 64), 72, 72);
 
         boolean lcd = strike.getAAMode() == FontResource.AA_LCD &&

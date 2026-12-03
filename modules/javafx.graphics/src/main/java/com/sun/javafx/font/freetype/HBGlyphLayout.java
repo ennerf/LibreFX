@@ -44,6 +44,7 @@ import com.sun.javafx.text.GlyphLayoutManager;
 import com.sun.javafx.text.TextRun;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_FLOAT;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
 
 public class HBGlyphLayout extends GlyphLayout {
@@ -67,6 +68,8 @@ public class HBGlyphLayout extends GlyphLayout {
             FunctionDescriptor.of(ADDRESS, ADDRESS));
     private static final MethodHandle FONT_SET_NAMED_INSTANCE = function("hb_font_set_var_named_instance",
             FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT));
+    private static final MethodHandle FONT_SET_COORDS = function("hb_font_set_var_coords_design",
+            FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, JAVA_INT));
     private static final MethodHandle BUFFER_CREATE = function("hb_buffer_create", FunctionDescriptor.of(ADDRESS));
     private static final MethodHandle BUFFER_CLEAR = function("hb_buffer_clear_contents",
             FunctionDescriptor.ofVoid(ADDRESS));
@@ -90,7 +93,9 @@ public class HBGlyphLayout extends GlyphLayout {
     private record Font(MemorySegment font, int upem) {}
 
     private static final Font NO_FONT = new Font(MemorySegment.NULL, 0);
-    private static final ConcurrentHashMap<FontResource, Font> FONTS = new ConcurrentHashMap<>();
+    private record FontKey(FontResource resource, float opticalSize) {}
+
+    private static final ConcurrentHashMap<FontKey, Font> FONTS = new ConcurrentHashMap<>();
 
     private final MemorySegment buffer;
     private int[] glyphs = new int[64];
@@ -111,7 +116,7 @@ public class HBGlyphLayout extends GlyphLayout {
         return LINKER.downcallHandle(LIBRARY.find(name).orElseThrow(), descriptor);
     }
 
-    private static Font createFont(FontResource resource) {
+    private static Font createFont(FontResource resource, float size) {
         if (!(resource instanceof FTFontFile file)) {
             return NO_FONT;
         }
@@ -125,6 +130,10 @@ public class HBGlyphLayout extends GlyphLayout {
             FACE_DESTROY.invokeExact(face);
             if (file.getVariationInstance() > 0) {
                 FONT_SET_NAMED_INSTANCE.invokeExact(font, file.getVariationInstance() - 1);
+            }
+            float[] coords = file.getVariationCoords(size);
+            if (coords != null) {
+                FONT_SET_COORDS.invokeExact(font, arena.allocateFrom(JAVA_FLOAT, coords), coords.length);
             }
             return upem > 0 ? new Font(font, upem) : NO_FONT;
         } catch (Throwable t) {
@@ -181,7 +190,8 @@ public class HBGlyphLayout extends GlyphLayout {
 
     private void shape(MemorySegment chars, int length, int offset, int itemLength, boolean rtl,
                        FontResource resource, int slot, float size) {
-        Font font = FONTS.computeIfAbsent(resource, HBGlyphLayout::createFont);
+        float opticalSize = resource instanceof FTFontFile file ? file.getOpticalSize(size) : -1;
+        Font font = FONTS.computeIfAbsent(new FontKey(resource, opticalSize), key -> createFont(resource, size));
         if (font == NO_FONT) {
             return;
         }
