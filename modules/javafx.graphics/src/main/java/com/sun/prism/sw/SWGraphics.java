@@ -670,7 +670,8 @@ final class SWGraphics implements ReadbackGraphics {
             final FontResource fr = strike.getFontResource();
             final float origSize = strike.getSize();
             final BaseTransform origTx = strike.getTransform();
-            strike = fr.getStrike(origSize, origTx, FontResource.AA_GREYSCALE);
+            int mode = strike.isUnhinted() ? FontResource.AA_GREYSCALE_UNHINTED : FontResource.AA_GREYSCALE;
+            strike = fr.getStrike(origSize, origTx, mode | (strike.getTextLuminance() << FontResource.AA_LUMINANCE_SHIFT));
         } else {
             glyphTx = new Affine2D();
         }
