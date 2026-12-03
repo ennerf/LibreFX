@@ -264,10 +264,8 @@ public class NGText extends NGShape {
         BaseTransform tx = g.getTransformNoClone();
         FontStrike strike = getStrike(tx);
         int luminance = textLuminance();
-        if (luminance != 0 && !strike.drawAsShapes()
-                && (strike.getAAMode() == FontResource.AA_GREYSCALE || strike.getAAMode() == FontResource.AA_LCD)) {
-            int mode = strike.getAAMode() == FontResource.AA_LCD ? FontResource.AA_LCD
-                    : strike.isUnhinted() ? FontResource.AA_GREYSCALE_UNHINTED : FontResource.AA_GREYSCALE;
+        if (luminance != 0 && strike.getAAMode() == FontResource.AA_GREYSCALE && !strike.drawAsShapes()) {
+            int mode = strike.isUnhinted() ? FontResource.AA_GREYSCALE_UNHINTED : FontResource.AA_GREYSCALE;
             strike = font.getStrike(tx, mode | (luminance << FontResource.AA_LUMINANCE_SHIFT));
         }
 

@@ -28,6 +28,8 @@ param sampler glyphColor;
 
 param float3 gamma; // gamma.x := gamma and gamma.y := 1/gamma
 // gamma.z := unitXCoord
+param float4 lcdRatios;
+param float lcdContrast;
 
 //This is the beef of the LCD Algorithm
 //must inverse gamma each
@@ -44,6 +46,14 @@ float4 paint(float2 texCoord, float2 texCoord2, float4 jslVertexColor)
     glyphClr.g = sample(glyphColor, texCoord).a;
     dTexCoord.x = texCoord.x + unitXCoord; // Right sub-pixel of center
     glyphClr.b = sample(glyphColor, dTexCoord).a;
+
+    float3 one = float3(1.0, 1.0, 1.0);
+    float3 straight = jslVertexColor.rgb / max(jslVertexColor.a, 0.0001);
+    float k = lcdContrast * clamp(3.0 - 4.0 * dot(straight, float3(0.30, 0.59, 0.11)), 0.0, 1.0);
+    float3 cov = glyphClr.rgb * (k + 1.0) / (glyphClr.rgb * k + one);
+    cov = cov + cov * (one - cov) * ((straight * lcdRatios.x + one * lcdRatios.y) * cov
+                                     + (straight * lcdRatios.z + one * lcdRatios.w));
+    glyphClr.rgb = clamp(cov, float3(0.0, 0.0, 0.0), one);
 
     // glyphClr.a defined as average texel coverage of glyph
     const float third = 1.0/3.0;

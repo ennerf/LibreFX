@@ -2124,6 +2124,9 @@ public abstract class BaseShaderGraphics
 
             float unitXCoord = 1.0f / cacheTex.getPhysicalWidth();
             shader.setConstant("gamma", gamma, invgamma, unitXCoord);
+            float[] ratios = PrismFontFactory.getLCDGammaRatios();
+            shader.setConstant("lcdRatios", ratios[0], ratios[1], ratios[2], ratios[3]);
+            shader.setConstant("lcdContrast", PrismFontFactory.getLCDEnhancedContrast());
             setCompositeMode(blendMode); // Restore composite mode
         } else {
             context.validatePaintOp(this, IDENT, cacheTex, bx, by, bw, bh);

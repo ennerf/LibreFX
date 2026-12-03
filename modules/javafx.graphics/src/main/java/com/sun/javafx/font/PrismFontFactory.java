@@ -1780,6 +1780,21 @@ public abstract class PrismFontFactory implements FontFactory {
         return file.startsWith(jreFontDir);
     }
 
+    public static final float[] GAMMA_RATIOS = {
+        0.1469f * 0x10000 / (255 * 255), -0.8911f * 0x100 / 255,
+        1.4644f * 0x10000 / (255 * 255), -0.3234f * 0x100 / 255
+    };
+    private static final float CLEARTYPE_CONTRAST = 0.5f;
+    private static final float[] NO_RATIOS = new float[4];
+
+    public static float[] getLCDGammaRatios() {
+        return isWindows ? GAMMA_RATIOS : NO_RATIOS;
+    }
+
+    public static float getLCDEnhancedContrast() {
+        return isWindows ? CLEARTYPE_CONTRAST : 0;
+    }
+
     public static float getLCDContrast() {
         if (lcdContrast == -1) {
             if (isWindows) {

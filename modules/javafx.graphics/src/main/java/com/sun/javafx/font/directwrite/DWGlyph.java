@@ -152,12 +152,6 @@ public class DWGlyph implements Glyph {
             rect = runAnalysis.GetAlphaTextureBounds(textureType);
             if (rect != null && rect.right - rect.left != 0 && rect.bottom - rect.top != 0) {
                 buffer = runAnalysis.CreateAlphaTexture(textureType, rect);
-                if (buffer != null) {
-                    byte[] correction = getCorrection(strike.getTextLuminance(), true);
-                    for (int i = 0; i < buffer.length; i++) {
-                        buffer[i] = correction[buffer[i] & 0xFF];
-                    }
-                }
             } else {
                 /* In some cases IDWriteGlyphRunAnalysis is unable to produce
                  * LCD masks. But as long as the size can determined D2D can be
@@ -177,24 +171,15 @@ public class DWGlyph implements Glyph {
     }
 
     private static final float GRAYSCALE_CONTRAST = 1f;
-    private static final float[] GAMMA_RATIOS = {
-        0.1469f * 0x10000 / (255 * 255), -0.8911f * 0x100 / 255,
-        1.4644f * 0x10000 / (255 * 255), -0.3234f * 0x100 / 255
-    };
-    private static final float CLEARTYPE_CONTRAST = 0.5f;
-    private static final byte[][] CORRECTIONS = new byte[2 * (FontResource.AA_LUMINANCE_MAX + 1)][];
+    private static final float[] GAMMA_RATIOS = PrismFontFactory.GAMMA_RATIOS;
+    private static final byte[][] CORRECTIONS = new byte[FontResource.AA_LUMINANCE_MAX + 1][];
 
     private static byte[] getCorrection(int luminance) {
-        return getCorrection(luminance, false);
-    }
-
-    private static byte[] getCorrection(int luminance, boolean lcd) {
-        int index = luminance + (lcd ? FontResource.AA_LUMINANCE_MAX + 1 : 0);
-        byte[] table = CORRECTIONS[index];
+        byte[] table = CORRECTIONS[luminance];
         if (table == null) {
             table = new byte[256];
             float f = luminance / (float) FontResource.AA_LUMINANCE_MAX;
-            float k = (lcd ? CLEARTYPE_CONTRAST : GRAYSCALE_CONTRAST) * Math.max(0, Math.min(1, 3 - 4 * f));
+            float k = GRAYSCALE_CONTRAST * Math.max(0, Math.min(1, 3 - 4 * f));
             float[] g = GAMMA_RATIOS;
             for (int i = 0; i < 256; i++) {
                 float a = i / 255f;
@@ -202,7 +187,7 @@ public class DWGlyph implements Glyph {
                 a = a + a * (1 - a) * ((g[0] * f + g[1]) * a + (g[2] * f + g[3]));
                 table[i] = (byte) Math.max(0, Math.min(255, Math.round(a * 255)));
             }
-            CORRECTIONS[index] = table;
+            CORRECTIONS[luminance] = table;
         }
         return table;
     }
