@@ -42,6 +42,7 @@ class DWFontStrike extends PrismFontStrike<DWFontFile> {
     static final boolean SUBPIXEL_Y;
     static final boolean SUBPIXEL_NATIVE;
     static final int SUBPIXEL_POSITIONS = 4;
+    static final int LCD_POSITIONS = 2;
     static {
         int mode = PrismFontFactory.getFontFactory().getSubPixelMode();
         SUBPIXEL_ON = (mode & PrismFontFactory.SUB_PIXEL_ON) != 0;
@@ -100,7 +101,38 @@ class DWFontStrike extends PrismFontStrike<DWFontFile> {
                 return index;
             }
         }
+        if (SUBPIXEL_ON && getAAMode() == FontResource.AA_LCD
+                && (matrix == null || (matrix.m12 == 0 && matrix.m21 == 0))) {
+            float x = point.x * 3 + 0.5f / LCD_POSITIONS;
+            float whole = (float) Math.floor(x);
+            point.x = whole / 3;
+            point.y = Math.round(point.y);
+            return (int) ((x - whole) * LCD_POSITIONS);
+        }
         return super.getQuantizedPosition(point);
+    }
+
+    private int renderingMode = -1;
+
+    int getRenderingMode() {
+        if (renderingMode == -1) {
+            int mode = OS.DWRITE_RENDERING_MODE_NATURAL;
+            IDWriteFontFace face = getFontFace();
+            if (SUBPIXEL_Y) {
+                mode = OS.DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC;
+            } else if (face != null && getAAMode() == FontResource.AA_LCD) {
+                float scale = matrix == null ? 1
+                        : (float) Math.sqrt(Math.abs(matrix.m11 * matrix.m22 - matrix.m12 * matrix.m21));
+                int recommended = OS.GetRecommendedRenderingMode(face.ptr, DWFactory.getDWriteFactory().ptr,
+                                                                 getSize() * scale);
+                if (recommended == OS.DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC
+                        || recommended == OS.DWRITE_RENDERING_MODE_OUTLINE) {
+                    mode = OS.DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC;
+                }
+            }
+            renderingMode = mode;
+        }
+        return renderingMode;
     }
 
     IDWriteFontFace getFontFace() {

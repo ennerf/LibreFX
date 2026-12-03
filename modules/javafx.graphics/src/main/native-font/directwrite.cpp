@@ -1999,6 +1999,21 @@ fail:
     return result;
 }
 
+JNIEXPORT jint JNICALL OS_NATIVE(GetRecommendedRenderingMode)
+    (JNIEnv *env, jclass that, jlong arg0, jlong arg1, jfloat arg2)
+{
+    DWRITE_RENDERING_MODE mode = DWRITE_RENDERING_MODE_DEFAULT;
+    IDWriteRenderingParams* params = NULL;
+    if (!arg0 || !arg1) return 0;
+    if (FAILED(((IDWriteFactory *)arg1)->CreateRenderingParams(&params))) return 0;
+    if (FAILED(((IDWriteFontFace *)arg0)->GetRecommendedRenderingMode(arg2, 1.0f, DWRITE_MEASURING_MODE_NATURAL,
+                                                                      params, &mode))) {
+        mode = DWRITE_RENDERING_MODE_DEFAULT;
+    }
+    params->Release();
+    return (jint)mode;
+}
+
 JNIEXPORT jlong JNICALL OS_NATIVE(CreateTextLayout)
     (JNIEnv *env, jclass that, jlong arg0, jcharArray arg1, jint start, jint count, jlong arg4,
     jfloat arg5, jfloat arg6)

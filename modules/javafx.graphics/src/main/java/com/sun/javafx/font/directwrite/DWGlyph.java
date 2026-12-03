@@ -152,6 +152,12 @@ public class DWGlyph implements Glyph {
             rect = runAnalysis.GetAlphaTextureBounds(textureType);
             if (rect != null && rect.right - rect.left != 0 && rect.bottom - rect.top != 0) {
                 buffer = runAnalysis.CreateAlphaTexture(textureType, rect);
+                if (buffer != null) {
+                    byte[] correction = getCorrection(strike.getTextLuminance(), true);
+                    for (int i = 0; i < buffer.length; i++) {
+                        buffer[i] = correction[buffer[i] & 0xFF];
+                    }
+                }
             } else {
                 /* In some cases IDWriteGlyphRunAnalysis is unable to produce
                  * LCD masks. But as long as the size can determined D2D can be
@@ -175,14 +181,20 @@ public class DWGlyph implements Glyph {
         0.1469f * 0x10000 / (255 * 255), -0.8911f * 0x100 / 255,
         1.4644f * 0x10000 / (255 * 255), -0.3234f * 0x100 / 255
     };
-    private static final byte[][] CORRECTIONS = new byte[FontResource.AA_LUMINANCE_MAX + 1][];
+    private static final float CLEARTYPE_CONTRAST = 0.5f;
+    private static final byte[][] CORRECTIONS = new byte[2 * (FontResource.AA_LUMINANCE_MAX + 1)][];
 
     private static byte[] getCorrection(int luminance) {
-        byte[] table = CORRECTIONS[luminance];
+        return getCorrection(luminance, false);
+    }
+
+    private static byte[] getCorrection(int luminance, boolean lcd) {
+        int index = luminance + (lcd ? FontResource.AA_LUMINANCE_MAX + 1 : 0);
+        byte[] table = CORRECTIONS[index];
         if (table == null) {
             table = new byte[256];
             float f = luminance / (float) FontResource.AA_LUMINANCE_MAX;
-            float k = GRAYSCALE_CONTRAST * Math.max(0, Math.min(1, 3 - 4 * f));
+            float k = (lcd ? CLEARTYPE_CONTRAST : GRAYSCALE_CONTRAST) * Math.max(0, Math.min(1, 3 - 4 * f));
             float[] g = GAMMA_RATIOS;
             for (int i = 0; i < 256; i++) {
                 float a = i / 255f;
@@ -190,7 +202,7 @@ public class DWGlyph implements Glyph {
                 a = a + a * (1 - a) * ((g[0] * f + g[1]) * a + (g[2] * f + g[3]));
                 table[i] = (byte) Math.max(0, Math.min(255, Math.round(a * 255)));
             }
-            CORRECTIONS[luminance] = table;
+            CORRECTIONS[index] = table;
         }
         return table;
     }
@@ -349,12 +361,18 @@ public class DWGlyph implements Glyph {
     IDWriteGlyphRunAnalysis createAnalysis(float x, float y) {
         if (run.fontFace == 0) return null;
         IDWriteFactory factory = DWFactory.getDWriteFactory();
-        int renderingMode = DWFontStrike.SUBPIXEL_Y ?
-                            OS.DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC :
-                            OS.DWRITE_RENDERING_MODE_NATURAL;
+        int renderingMode = strike.getRenderingMode();
         int measuringMode = OS.DWRITE_MEASURING_MODE_NATURAL;
         DWRITE_MATRIX matrix = strike.matrix; /* can be null */
         float dpi = 1;  /* Assumes WICBitmap has 96 dpi */
+        if (matrix != null && (x != 0 || y != 0)) {
+            float det = matrix.m11 * matrix.m22 - matrix.m12 * matrix.m21;
+            if (det != 0) {
+                float ux = (x * matrix.m22 - y * matrix.m21) / det;
+                y = (y * matrix.m11 - x * matrix.m12) / det;
+                x = ux;
+            }
+        }
         return factory.CreateGlyphRunAnalysis(run, dpi, matrix, renderingMode, measuringMode, x, y);
     }
 
@@ -428,8 +446,9 @@ public class DWGlyph implements Glyph {
          */
         if (data == null) {
             int n = DWFontStrike.SUBPIXEL_POSITIONS;
-            float x = (subPixel % n) / (float) n;
-            float y = (subPixel / n) / (float) n;
+            boolean thirds = isLCDGlyph() && !DWFontStrike.SUBPIXEL_NATIVE;
+            float x = thirds ? subPixel / (3f * DWFontStrike.LCD_POSITIONS) : (subPixel % n) / (float) n;
+            float y = thirds ? 0 : (subPixel / n) / (float) n;
             pixelData[subPixel] = data = isLCDGlyph() ? getLCDMask(x, y) :
                     strike.isUnhinted() ? getOutlineMask(x, y) : getD2DMask(x, y, false);
             rects[subPixel] = rect;

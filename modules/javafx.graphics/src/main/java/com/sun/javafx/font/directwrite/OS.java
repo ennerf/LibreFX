@@ -264,6 +264,7 @@ class OS {
                                                     int simulations);
     static final native String GetFontFilePath(long ptr);
     static final native int GetFontAxisValues(long ptr, int[] tags, float[] values);
+    static final native int GetRecommendedRenderingMode(long ptr, long factory, float emSize);
     static final native long GetSystemFontCollection(long ptr, boolean checkforupdates);
     static final native long CreateGlyphRunAnalysis(long ptr,
                                                     DWRITE_GLYPH_RUN glyphRun,

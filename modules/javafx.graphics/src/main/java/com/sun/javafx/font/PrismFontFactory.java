@@ -1733,7 +1733,7 @@ public abstract class PrismFontFactory implements FontFactory {
     public static float getLCDContrast() {
         if (lcdContrast == -1) {
             if (isWindows) {
-                lcdContrast = getLCDContrastWin32() / 1000f;
+                lcdContrast = 1f;
             } else {
                 /* REMIND: When using CoreText it likely already applies gamma
                  * correction to the glyph images. The current implementation does
