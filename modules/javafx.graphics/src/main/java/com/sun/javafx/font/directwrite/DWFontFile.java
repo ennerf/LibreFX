@@ -33,6 +33,7 @@ import com.sun.javafx.font.PrismFontStrike;
 import com.sun.javafx.geom.Path2D;
 import com.sun.javafx.geom.RectBounds;
 import com.sun.javafx.geom.transform.BaseTransform;
+import com.sun.prism.BasicStroke;
 import java.util.HashMap;
 
 class DWFontFile extends PrismFontFile {
@@ -65,6 +66,10 @@ class DWFontFile extends PrismFontFile {
     }
 
     private IDWriteFontFace createEmbeddedFontFace() {
+        return createFileFontFace(OS.DWRITE_FONT_SIMULATIONS_NONE);
+    }
+
+    private IDWriteFontFace createFileFontFace(int simulation) {
         IDWriteFactory factory = DWFactory.getDWriteFactory();
         IDWriteFontFile fontFile = factory.CreateFontFileReference(getFileName());
         if (fontFile == null) return null;
@@ -76,7 +81,6 @@ class DWFontFile extends PrismFontFile {
         IDWriteFontFace face = null;
         if (hr == OS.S_OK && isSupportedFontType[0]) {
             int faceIndex = getFontIndex();
-            int simulation = OS.DWRITE_FONT_SIMULATIONS_NONE;
             face = factory.CreateFontFace(fontFaceType[0], fontFile, faceIndex, simulation);
         }
         fontFile.Release();
@@ -120,24 +124,32 @@ class DWFontFile extends PrismFontFile {
         return fontFace;
     }
 
+    private static final float BOLD_STRENGTH = 1 / 50f;
+
     private final HashMap<Float, IDWriteFontFace> variableFaces = new HashMap<>();
     private HashMap<Long, Float> variableAdvances;
 
     synchronized IDWriteFontFace getFontFace(float size) {
         float[] values = fontFace == null ? null : getAxisValues(size);
-        if (values == null) {
+        int simulation = fontFace == null ? 0 : getSynthesis();
+        if (values == null && simulation == 0) {
             return fontFace;
         }
-        Float key = getOpticalSize(size);
+        Float key = values == null ? -1f : getOpticalSize(size);
         IDWriteFontFace face = variableFaces.get(key);
         if (face == null && !variableFaces.containsKey(key)) {
-            IDWriteFactory factory = DWFactory.getDWriteFactory();
-            IDWriteFontFile fontFile = factory.CreateFontFileReference(getFileName());
-            if (fontFile != null) {
-                long ptr = OS.CreateVariableFontFace(factory.ptr, fontFile.ptr, getFontIndex(), getAxisTags(), values);
-                fontFile.Release();
-                if (ptr != 0) {
-                    face = new IDWriteFontFace(ptr);
+            if (values == null) {
+                face = createFileFontFace(simulation);
+            } else {
+                IDWriteFactory factory = DWFactory.getDWriteFactory();
+                IDWriteFontFile fontFile = factory.CreateFontFileReference(getFileName());
+                if (fontFile != null) {
+                    long ptr = OS.CreateVariableFontFace(factory.ptr, fontFile.ptr, getFontIndex(), getAxisTags(),
+                                                         values, simulation);
+                    fontFile.Release();
+                    if (ptr != 0) {
+                        face = new IDWriteFontFace(ptr);
+                    }
                 }
             }
             variableFaces.put(key, face);
@@ -147,7 +159,7 @@ class DWFontFile extends PrismFontFile {
 
     @Override
     public float getAdvance(int glyphCode, float ptSize) {
-        if (fontFace == null || getAxisValues(ptSize) == null) {
+        if (fontFace == null || (getAxisValues(ptSize) == null && getSynthesis() == 0)) {
             return super.getAdvance(glyphCode, ptSize);
         }
         return variableAdvance(glyphCode, ptSize) * ptSize;
@@ -170,7 +182,17 @@ class DWFontFile extends PrismFontFile {
     Path2D getGlyphOutline(int gc, float size) {
         if (fontFace == null) return null;
         if (size == 0) return new Path2D();
-        return getFontFace(size).GetGlyphRunOutline(size, (short)gc, false);
+        Path2D outline = getFontFace(size).GetGlyphRunOutline(size, (short)gc, false);
+        if (outline == null || (getSynthesis() & SYNTHETIC_BOLD) == 0) {
+            return outline;
+        }
+        float strength = size * BOLD_STRENGTH;
+        BasicStroke stroke = new BasicStroke(strength, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 4f);
+        Path2D bold = new Path2D(Path2D.WIND_NON_ZERO);
+        bold.append(outline, false);
+        bold.append(stroke.createStrokedShape(outline), false);
+        bold.transform(BaseTransform.getTranslateInstance(strength / 2, 0));
+        return bold;
     }
 
     RectBounds getBBox(int glyphCode, float size) {

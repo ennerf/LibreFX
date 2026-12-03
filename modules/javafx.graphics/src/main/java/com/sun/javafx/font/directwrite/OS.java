@@ -260,7 +260,8 @@ class OS {
     static final native RECT GetAlphaTextureBounds(long ptr, int textureType);
 
     //IDWriteFactory
-    static final native long CreateVariableFontFace(long ptr, long fontFile, int faceIndex, int[] tags, float[] values);
+    static final native long CreateVariableFontFace(long ptr, long fontFile, int faceIndex, int[] tags, float[] values,
+                                                    int simulations);
     static final native String GetFontFilePath(long ptr);
     static final native int GetFontAxisValues(long ptr, int[] tags, float[] values);
     static final native long GetSystemFontCollection(long ptr, boolean checkforupdates);

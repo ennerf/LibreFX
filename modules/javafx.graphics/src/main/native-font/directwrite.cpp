@@ -1896,7 +1896,7 @@ JNIEXPORT jlong JNICALL OS_NATIVE(CreateFontFace__JIJII)
 }
 
 JNIEXPORT jlong JNICALL OS_NATIVE(CreateVariableFontFace)
-    (JNIEnv *env, jclass that, jlong arg0, jlong arg1, jint arg2, jintArray arg3, jfloatArray arg4)
+    (JNIEnv *env, jclass that, jlong arg0, jlong arg1, jint arg2, jintArray arg3, jfloatArray arg4, jint arg5)
 {
     IDWriteFontFace5* result = NULL;
     IDWriteFactory6* factory = NULL;
@@ -1918,7 +1918,7 @@ JNIEXPORT jlong JNICALL OS_NATIVE(CreateVariableFontFace)
                                                      ((tag >> 8) & 0xFF00) | ((tag >> 24) & 0xFF));
             axes[i].value = values[i];
         }
-        if (FAILED(resource->CreateFontFace(DWRITE_FONT_SIMULATIONS_NONE, axes.data(), (UINT32)count, &result))) {
+        if (FAILED(resource->CreateFontFace((DWRITE_FONT_SIMULATIONS)arg5, axes.data(), (UINT32)count, &result))) {
             result = NULL;
         }
     }

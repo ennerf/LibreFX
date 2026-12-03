@@ -490,6 +490,15 @@ public abstract class PrismFontFactory implements FontFactory {
                                                      boolean bold,
                                                      boolean italic,
                                                      boolean wantComp) {
+        FontResource fr = findFontResource(familyName, bold, italic, wantComp);
+        return fr == null ? null
+                : synthesize(fr, bold, italic, familyName.toLowerCase() + dotStyleStr(bold, italic));
+    }
+
+    private FontResource findFontResource(String familyName,
+                                          boolean bold,
+                                          boolean italic,
+                                          boolean wantComp) {
 
         if (familyName == null || familyName.isEmpty()) {
             return null;
@@ -748,6 +757,9 @@ public abstract class PrismFontFactory implements FontFactory {
         if (fr == null) {
             return null;
         }
+        if (fr instanceof PrismFontFile file) {
+            fr = getSyntheticFace(file, weight, italic);
+        }
         storeInMap(key, fr);
         if (wantComp) {
             fr = new PrismCompositeFontResource(fr, key);
@@ -878,6 +890,78 @@ public abstract class PrismFontFactory implements FontFactory {
             }
         }
         return best;
+    }
+
+    private static final int SYNTHETIC_BOLD_WEIGHT = 600;
+
+    private HashMap<PrismFontFile, PrismFontFile[]> syntheticFaces;
+    private HashMap<String, FontResource> syntheticComposites;
+
+    private PrismFontFile getSyntheticFace(PrismFontFile face, int weight, boolean italic) {
+        int synthesis = 0;
+        if (weight >= SYNTHETIC_BOLD_WEIGHT && face.getWeight() < SYNTHETIC_BOLD_WEIGHT) {
+            synthesis |= PrismFontFile.SYNTHETIC_BOLD;
+        }
+        if (italic && !face.isItalic()) {
+            synthesis |= PrismFontFile.SYNTHETIC_ITALIC;
+        }
+        if (synthesis == 0 || face.getSynthesis() != 0) {
+            return face;
+        }
+        if (syntheticFaces == null) {
+            syntheticFaces = new HashMap<>();
+        }
+        PrismFontFile[] faces = syntheticFaces.computeIfAbsent(face, f -> new PrismFontFile[4]);
+        if (faces[synthesis] == null) {
+            PrismFontFile synthetic = null;
+            try {
+                synthetic = createFontFileInstance(face.getFullName(), face.getFileName(), face.getFontIndex(),
+                                                   face.getVariationInstance(), true, face.isEmbeddedFont(), false);
+            } catch (Exception e) {
+                if (debugFonts) {
+                    e.printStackTrace();
+                }
+            }
+            if (synthetic == null) {
+                synthetic = face;
+            } else {
+                synthetic.setSynthesis(synthesis);
+                synthetic.setFixedOpticalSize(face.hasFixedOpticalSize());
+                if (face.isEmbeddedFont()) {
+                    addTmpFont(synthetic);
+                }
+            }
+            faces[synthesis] = synthetic;
+        }
+        return faces[synthesis];
+    }
+
+    private FontResource synthesize(FontResource fr, boolean bold, boolean italic, String key) {
+        if (fr == null || (!bold && !italic)) {
+            return fr;
+        }
+        boolean composite = fr instanceof CompositeFontResource;
+        FontResource primary = composite ? ((CompositeFontResource) fr).getSlotResource(0) : fr;
+        if (!(primary instanceof PrismFontFile face)) {
+            return fr;
+        }
+        PrismFontFile synthetic = getSyntheticFace(face, bold ? 700 : 400, italic);
+        if (synthetic == face) {
+            return fr;
+        }
+        if (!composite) {
+            return synthetic;
+        }
+        if (syntheticComposites == null) {
+            syntheticComposites = new HashMap<>();
+        }
+        String compositeKey = key + ".synthetic" + synthetic.getSynthesis();
+        FontResource result = syntheticComposites.get(compositeKey);
+        if (result == null || ((CompositeFontResource) result).getSlotResource(0) != synthetic) {
+            result = new PrismCompositeFontResource(synthetic, compositeKey);
+            syntheticComposites.put(compositeKey, result);
+        }
+        return result;
     }
 
     private static boolean hasFixedOpticalSize(FontResource face) {

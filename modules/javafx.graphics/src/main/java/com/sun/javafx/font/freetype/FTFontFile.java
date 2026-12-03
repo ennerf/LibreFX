@@ -39,6 +39,7 @@ import com.sun.javafx.font.PrismFontFactory;
 import com.sun.javafx.font.PrismFontFile;
 import com.sun.javafx.font.PrismFontStrike;
 import com.sun.javafx.geom.Path2D;
+import com.sun.javafx.geom.transform.Affine2D;
 import com.sun.javafx.geom.transform.BaseTransform;
 
 class FTFontFile extends PrismFontFile {
@@ -78,6 +79,42 @@ class FTFontFile extends PrismFontFile {
                         .find("FT_Set_Var_Design_Coordinates").orElseThrow(),
                 FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG,
                         ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+    }
+
+    private static final class Synthesis {
+        static final SymbolLookup LIBRARY = SymbolLookup.libraryLookup("libfreetype.so.6", Arena.global());
+        static final MethodHandle EMBOLDEN = Linker.nativeLinker().downcallHandle(
+                LIBRARY.find("FT_GlyphSlot_Embolden").orElseThrow(),
+                FunctionDescriptor.ofVoid(ValueLayout.JAVA_LONG));
+        static final MethodHandle RENDER = Linker.nativeLinker().downcallHandle(
+                LIBRARY.find("FT_Render_Glyph").orElseThrow(),
+                FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT));
+        static final long GLYPH_SLOT_OFFSET = 152;
+        static final long SLANT = 0x3333;
+        static final int RENDER_MODE_NORMAL = 0;
+        static final int RENDER_MODE_LCD = 3;
+    }
+
+    private long glyphSlot() {
+        return MemorySegment.ofAddress(face).reinterpret(Synthesis.GLYPH_SLOT_OFFSET + 8)
+                .get(ValueLayout.JAVA_LONG, Synthesis.GLYPH_SLOT_OFFSET);
+    }
+
+    private void embolden() {
+        try {
+            Synthesis.EMBOLDEN.invokeExact(glyphSlot());
+        } catch (Throwable t) {
+            throw new IllegalStateException(t);
+        }
+    }
+
+    private int render(boolean lcd) {
+        try {
+            return (int) Synthesis.RENDER.invokeExact(glyphSlot(),
+                    lcd ? Synthesis.RENDER_MODE_LCD : Synthesis.RENDER_MODE_NORMAL);
+        } catch (Throwable t) {
+            throw new IllegalStateException(t);
+        }
     }
 
     private float[] appliedCoords;
@@ -191,7 +228,14 @@ class FTFontFile extends PrismFontFile {
         OSFreetype.FT_Set_Char_Size(face, 0, size26dot6, 72, 72);
         int flags = OSFreetype.FT_LOAD_NO_HINTING | OSFreetype.FT_LOAD_NO_BITMAP | OSFreetype.FT_LOAD_IGNORE_TRANSFORM;
         OSFreetype.FT_Load_Glyph(face, gc, flags);
-        return OSFreetype.FT_Outline_Decompose(face);
+        if ((getSynthesis() & SYNTHETIC_BOLD) != 0) {
+            embolden();
+        }
+        Path2D path = OSFreetype.FT_Outline_Decompose(face);
+        if (path != null && (getSynthesis() & SYNTHETIC_ITALIC) != 0) {
+            path.transform(new Affine2D(1, 0, -Synthesis.SLANT / 65536.0, 1, 0, 0));
+        }
+        return path;
     }
 
     synchronized void initGlyph(FTGlyph glyph, FTFontStrike strike, int subPixel) {
@@ -207,13 +251,23 @@ class FTFontFile extends PrismFontFile {
         boolean lcd = strike.getAAMode() == FontResource.AA_LCD &&
                       FTFactory.LCD_SUPPORT;
 
-        int flags = OSFreetype.FT_LOAD_RENDER | OSFreetype.FT_LOAD_NO_BITMAP;
+        boolean bold = (getSynthesis() & SYNTHETIC_BOLD) != 0;
+        boolean italic = (getSynthesis() & SYNTHETIC_ITALIC) != 0;
+        int flags = (bold ? 0 : OSFreetype.FT_LOAD_RENDER) | OSFreetype.FT_LOAD_NO_BITMAP;
         FT_Matrix matrix = strike.matrix;
+        FT_Matrix slanted = matrix;
+        if (italic) {
+            slanted = new FT_Matrix();
+            slanted.xx = matrix != null ? matrix.xx : 0x10000;
+            slanted.yx = matrix != null ? matrix.yx : 0;
+            slanted.xy = (matrix != null ? matrix.xy : 0) + slanted.xx * Synthesis.SLANT / 0x10000;
+            slanted.yy = (matrix != null ? matrix.yy : 0x10000) + slanted.yx * Synthesis.SLANT / 0x10000;
+        }
         if (matrix != null) {
-            OSFreetype.FT_Set_Transform(face, matrix, 0, 0);
+            OSFreetype.FT_Set_Transform(face, slanted, 0, 0);
         } else {
             int n = FTFontStrike.SUBPIXEL_POSITIONS;
-            OSFreetype.FT_Set_Transform(face, null, (subPixel % n) * 64 / n, -(subPixel / n) * 64 / n);
+            OSFreetype.FT_Set_Transform(face, slanted, (subPixel % n) * 64 / n, -(subPixel / n) * 64 / n);
         }
         if (lcd) {
             flags |= OSFreetype.FT_LOAD_NO_HINTING | OSFreetype.FT_LOAD_TARGET_LCD;
@@ -232,6 +286,15 @@ class FTFontFile extends PrismFontFile {
                                    " load falgs " + flags);
             }
             return;
+        }
+
+        FT_GlyphSlotRec unchanged = null;
+        if (bold) {
+            unchanged = OSFreetype.getGlyphSlot(face);
+            embolden();
+            if (render(lcd) != 0) {
+                return;
+            }
         }
 
         FT_GlyphSlotRec glyphRec = OSFreetype.getGlyphSlot(face);
@@ -281,9 +344,10 @@ class FTFontFile extends PrismFontFile {
         glyph.bitmap = bitmap;
         glyph.bitmap_left = glyphRec.bitmap_left;
         glyph.bitmap_top = glyphRec.bitmap_top;
-        glyph.advanceX = glyphRec.advance_x / 64f;    /* Fixed 26.6*/
-        glyph.advanceY = glyphRec.advance_y / 64f;
-        glyph.userAdvance = glyphRec.linearHoriAdvance / 65536.0f / strike.scaleX; /* Fixed 16.16 */
+        FT_GlyphSlotRec advances = unchanged != null ? unchanged : glyphRec;
+        glyph.advanceX = advances.advance_x / 64f;    /* Fixed 26.6*/
+        glyph.advanceY = advances.advance_y / 64f;
+        glyph.userAdvance = advances.linearHoriAdvance / 65536.0f / strike.scaleX; /* Fixed 16.16 */
         glyph.lcd = lcd;
     }
 }

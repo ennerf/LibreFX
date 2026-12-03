@@ -763,6 +763,27 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
         return Math.max(opticalMin, Math.min(opticalMax, points));
     }
 
+    public static final int SYNTHETIC_BOLD = 1;
+    public static final int SYNTHETIC_ITALIC = 2;
+
+    private int synthesis;
+
+    public int getSynthesis() {
+        return synthesis;
+    }
+
+    public void setSynthesis(int synthesis) {
+        this.synthesis = synthesis;
+        String style = styleName == null || styleName.equalsIgnoreCase("regular") ? "" : styleName;
+        if ((synthesis & SYNTHETIC_BOLD) != 0) {
+            style += " Bold";
+        }
+        if ((synthesis & SYNTHETIC_ITALIC) != 0) {
+            style += " Italic";
+        }
+        styleName = style.trim();
+    }
+
     private boolean fixedOpticalSize;
 
     public void setFixedOpticalSize(boolean fixedOpticalSize) {
@@ -1623,7 +1644,8 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
             return false;
         }
         final PrismFontFile other = (PrismFontFile)obj;
-        return filename.equals(other.filename) && fullName.equals(other.fullName);
+        return filename.equals(other.filename) && fullName.equals(other.fullName)
+                && synthesis == other.synthesis;
     }
 
     @Override
