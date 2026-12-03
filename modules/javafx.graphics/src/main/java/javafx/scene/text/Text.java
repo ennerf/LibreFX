@@ -814,6 +814,32 @@ public non-sealed class Text extends Shape {
         return getTextAttribute().baselineOffsetProperty();
     }
 
+    private ObjectProperty<TextMotion> textMotion;
+
+    public final void setTextMotion(TextMotion value) {
+        textMotionProperty().set(value);
+    }
+
+    public final TextMotion getTextMotion() {
+        return textMotion == null ? TextMotion.STATIC : textMotion.get();
+    }
+
+    public final ObjectProperty<TextMotion> textMotionProperty() {
+        if (textMotion == null) {
+            textMotion = new StyleableObjectProperty<TextMotion>(TextMotion.STATIC) {
+                @Override public Object getBean() { return Text.this; }
+                @Override public String getName() { return "textMotion"; }
+                @Override public CssMetaData<Text,TextMotion> getCssMetaData() {
+                    return StyleableProperties.TEXT_MOTION;
+                }
+                @Override public void invalidated() {
+                    NodeHelper.markDirty(Text.this, DirtyBits.TEXT_FONT);
+                }
+            };
+        }
+        return textMotion;
+    }
+
     /**
      * Specifies a requested font smoothing type: gray or LCD.
      * <p>
@@ -1462,6 +1488,22 @@ public non-sealed class Text extends Shape {
             }
         };
 
+        private static final CssMetaData<Text,TextMotion> TEXT_MOTION =
+                new CssMetaData<>("-fx-text-motion",
+                new EnumConverter<>(TextMotion.class),
+                TextMotion.STATIC) {
+
+            @Override
+            public boolean isSettable(Text node) {
+                return node.textMotion == null || !node.textMotion.isBound();
+            }
+
+            @Override
+            public StyleableProperty<TextMotion> getStyleableProperty(Text node) {
+                return (StyleableProperty<TextMotion>)node.textMotionProperty();
+            }
+        };
+
         private static final CssMetaData<Text,FontSmoothingType>
             FONT_SMOOTHING_TYPE =
             new CssMetaData<>(
@@ -1546,6 +1588,7 @@ public non-sealed class Text extends Shape {
             styleables.add(TEXT_ALIGNMENT);
             styleables.add(TEXT_ORIGIN);
             styleables.add(FONT_SMOOTHING_TYPE);
+            styleables.add(TEXT_MOTION);
             styleables.add(LINE_SPACING);
             styleables.add(BOUNDS_TYPE);
             styleables.add(TAB_SIZE);
@@ -1586,6 +1629,7 @@ public non-sealed class Text extends Shape {
         }
         if (NodeHelper.isDirty(this, DirtyBits.TEXT_FONT)) {
             peer.setFont(getFontInternal());
+            peer.setFontUnhinted(getTextMotion() == TextMotion.ANIMATED);
         }
         if (NodeHelper.isDirty(this, DirtyBits.NODE_CONTENTS)) {
             peer.setGlyphs(getRuns());

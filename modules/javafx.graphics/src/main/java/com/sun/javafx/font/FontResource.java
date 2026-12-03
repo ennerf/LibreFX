@@ -39,6 +39,7 @@ public interface FontResource {
     /* Corresponds to FontSmoothingType enum values */
     public static final int AA_GREYSCALE = 0;
     public static final int AA_LCD       = 1;
+    public static final int AA_GREYSCALE_UNHINTED = 2;
 
     /* Font Features - not public API for now */
       // CSS naming

@@ -138,11 +138,12 @@ class FTFontFile extends PrismFontFile {
         if (matrix != null) {
             OSFreetype.FT_Set_Transform(face, matrix, 0, 0);
         } else {
-            OSFreetype.FT_Set_Transform(face, null, subPixel * 64 / FTFontStrike.SUBPIXEL_POSITIONS, 0);
+            int n = FTFontStrike.SUBPIXEL_POSITIONS;
+            OSFreetype.FT_Set_Transform(face, null, (subPixel % n) * 64 / n, -(subPixel / n) * 64 / n);
         }
         if (lcd) {
             flags |= OSFreetype.FT_LOAD_NO_HINTING | OSFreetype.FT_LOAD_TARGET_LCD;
-        } else if (matrix != null) {
+        } else if (matrix != null || strike.isUnhinted()) {
             flags |= OSFreetype.FT_LOAD_NO_HINTING | OSFreetype.FT_LOAD_TARGET_NORMAL;
         } else {
             flags |= OSFreetype.FT_LOAD_TARGET_LIGHT;

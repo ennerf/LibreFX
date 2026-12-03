@@ -37,6 +37,7 @@ public class CompositeStrike implements FontStrike {
     private CompositeFontResource fontResource;
     private float size;
     private int aaMode;
+    private boolean unhinted;
     BaseTransform transform;
     private FontStrike slot0Strike;
     private FontStrike[] strikeSlots;
@@ -76,7 +77,8 @@ public class CompositeStrike implements FontStrike {
             this.transform = graphicsTransform.copy();
         }
         this.desc = desc;
-        this.aaMode = aaMode;
+        this.unhinted = aaMode == FontResource.AA_GREYSCALE_UNHINTED;
+        this.aaMode = unhinted ? FontResource.AA_GREYSCALE : aaMode;
         // CompositeStrikes do not directly hold any native resources
         // but we need to free the desc key from the strike map after
         // we find the strike has been GC'd.
@@ -84,8 +86,17 @@ public class CompositeStrike implements FontStrike {
     }
 
     @Override
+    public boolean isUnhinted() {
+        return unhinted;
+    }
+
+    @Override
     public boolean hasSubpixelPositions() {
         return getStrikeSlot(0).hasSubpixelPositions();
+    }
+
+    private int getSlotAAMode() {
+        return unhinted ? FontResource.AA_GREYSCALE_UNHINTED : getAAMode();
     }
 
     @Override
@@ -112,7 +123,7 @@ public class CompositeStrike implements FontStrike {
             if (slot0Strike == null) {
                 FontResource slot0Resource = fontResource.getSlotResource(0);
                 slot0Strike = slot0Resource.getStrike(size, transform,
-                                                      getAAMode());
+                                                      getSlotAAMode());
             }
             return slot0Strike;
         } else {
@@ -129,7 +140,7 @@ public class CompositeStrike implements FontStrike {
                 FontResource slotResource = fontResource.getSlotResource(slot);
                 if (slotResource != null) {
                     strikeSlots[slot] = slotResource.getStrike(size, transform,
-                                                               getAAMode());
+                                                               getSlotAAMode());
                 }
             }
             return strikeSlots[slot];

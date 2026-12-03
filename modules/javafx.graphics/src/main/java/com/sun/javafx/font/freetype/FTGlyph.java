@@ -40,10 +40,10 @@ class FTGlyph implements Glyph {
     float advanceY;
     float userAdvance;
     boolean lcd;
-    private final byte[][] buffers = new byte[FTFontStrike.SUBPIXEL_POSITIONS][];
-    private final FT_Bitmap[] bitmaps = new FT_Bitmap[FTFontStrike.SUBPIXEL_POSITIONS];
-    private final int[] lefts = new int[FTFontStrike.SUBPIXEL_POSITIONS];
-    private final int[] tops = new int[FTFontStrike.SUBPIXEL_POSITIONS];
+    private final byte[][] buffers = new byte[FTFontStrike.SUBPIXEL_VARIANTS][];
+    private final FT_Bitmap[] bitmaps = new FT_Bitmap[FTFontStrike.SUBPIXEL_VARIANTS];
+    private final int[] lefts = new int[FTFontStrike.SUBPIXEL_VARIANTS];
+    private final int[] tops = new int[FTFontStrike.SUBPIXEL_VARIANTS];
 
     FTGlyph(FTFontStrike strike, int glyphCode, boolean drawAsShape) {
         this.strike = strike;

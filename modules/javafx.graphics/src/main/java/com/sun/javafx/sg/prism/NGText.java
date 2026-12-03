@@ -72,6 +72,16 @@ public class NGText extends NGShape {
         geometryChanged();
     }
 
+    private boolean fontUnhinted;
+    public void setFontUnhinted(boolean fontUnhinted) {
+        if (this.fontUnhinted != fontUnhinted) {
+            this.fontUnhinted = fontUnhinted;
+            this.fontStrike = null;
+            this.identityStrike = null;
+            visualsChanged();
+        }
+    }
+
     private int fontSmoothingType;
     public void setFontSmoothingType(int fontSmoothingType) {
         this.fontSmoothingType = fontSmoothingType;
@@ -115,12 +125,21 @@ public class NGText extends NGShape {
                                           region.getMaxZ());
     }
 
+    private static boolean sameMode(FontStrike strike, int smoothingType) {
+        boolean unhinted = smoothingType == FontResource.AA_GREYSCALE_UNHINTED;
+        int mode = unhinted ? FontResource.AA_GREYSCALE : smoothingType;
+        return strike.getAAMode() == mode && strike.isUnhinted() == unhinted;
+    }
+
     private static double EPSILON = 0.01;
     private FontStrike fontStrike = null;
     private FontStrike identityStrike = null;
     private double[] strikeMat = new double[4];
     private FontStrike getStrike(BaseTransform xform) {
         int smoothingType = fontSmoothingType;
+        if (fontUnhinted && smoothingType == FontResource.AA_GREYSCALE) {
+            smoothingType = FontResource.AA_GREYSCALE_UNHINTED;
+        }
         if (getMode() == Mode.STROKE_FILL) {
              // When there's a stroke, we want the glyph to be unhinted to match
              // the stroke. This currently means it must be grayscale.
@@ -128,7 +147,7 @@ public class NGText extends NGShape {
         }
         if (xform.isIdentity()) {
             if (identityStrike == null ||
-                smoothingType != identityStrike.getAAMode()) {
+                !sameMode(identityStrike, smoothingType)) {
                 identityStrike = font.getStrike(IDENT, smoothingType);
             }
             return identityStrike;
@@ -142,7 +161,7 @@ public class NGText extends NGShape {
             (Math.abs(strikeMat[1] - xform.getMxy()) > EPSILON) ||
             (Math.abs(strikeMat[2] - xform.getMyx()) > EPSILON) ||
             (Math.abs(strikeMat[3] - xform.getMyy()) > EPSILON) ||
-            smoothingType != fontStrike.getAAMode())
+            !sameMode(fontStrike, smoothingType))
         {
             fontStrike = font.getStrike(xform, smoothingType);
             strikeMat[0] = xform.getMxx();

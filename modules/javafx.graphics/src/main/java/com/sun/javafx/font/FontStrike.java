@@ -54,6 +54,10 @@ public interface FontStrike {
         return false;
     }
 
+    public default boolean isUnhinted() {
+        return false;
+    }
+
     /* These are all user space values */
     public float getCharAdvance(char ch);
     public Shape getOutline(GlyphList gl,

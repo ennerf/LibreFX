@@ -38,6 +38,7 @@ import com.sun.javafx.geom.transform.BaseTransform;
 
 class FTFontStrike extends PrismFontStrike<FTFontFile> {
     static final int SUBPIXEL_POSITIONS = 4;
+    static final int SUBPIXEL_VARIANTS = SUBPIXEL_POSITIONS * SUBPIXEL_POSITIONS;
     private static final float SUBPIXEL_SIZE_LIMIT = 48;
     private static final boolean SUBPIXEL =
             (PrismFontFactory.getFontFactory().getSubPixelMode() & PrismFontFactory.SUB_PIXEL_ON) != 0;
@@ -119,8 +120,16 @@ class FTFontStrike extends PrismFontStrike<FTFontFile> {
             float x = point.x + 0.5f / SUBPIXEL_POSITIONS;
             float whole = (float) Math.floor(x);
             point.x = whole;
-            point.y = Math.round(point.y);
-            return (int) ((x - whole) * SUBPIXEL_POSITIONS);
+            int bin = (int) ((x - whole) * SUBPIXEL_POSITIONS);
+            if (isUnhinted()) {
+                float y = point.y + 0.5f / SUBPIXEL_POSITIONS;
+                float wholeY = (float) Math.floor(y);
+                point.y = wholeY;
+                bin += (int) ((y - wholeY) * SUBPIXEL_POSITIONS) * SUBPIXEL_POSITIONS;
+            } else {
+                point.y = Math.round(point.y);
+            }
+            return bin;
         }
         return super.getQuantizedPosition(point);
     }

@@ -2128,7 +2128,7 @@ public abstract class BaseShaderGraphics
         } else {
             context.validatePaintOp(this, IDENT, cacheTex, bx, by, bw, bh);
         }
-        if (isSimpleTranslate) {
+        if (isSimpleTranslate && !strike.isUnhinted()) {
             // Applying this rounding allows for smoother text animation,
             // when animating simple translated text.
             // Asking glyph textures to be rendered at non-integral
