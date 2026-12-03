@@ -32,6 +32,7 @@ import com.sun.javafx.font.PrismFontFile;
 import com.sun.javafx.text.GlyphLayout;
 import com.sun.prism.GraphicsPipeline;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 
 public class DWFactory extends PrismFontFactory {
@@ -71,6 +72,14 @@ public class DWFactory extends PrismFontFactory {
                               embedded, copy);
     }
 
+    @Override
+    protected PrismFontFile createFontFileInstance(String name, String filename,
+                                                   int fIndex, int instance, boolean register,
+                                                   boolean embedded, boolean copy)
+                                                   throws Exception {
+        return new DWFontFile(name, filename, fIndex, instance, register, embedded, copy);
+    }
+
     private final HashMap<String, ArrayList<String>> typographicFamilies = new HashMap<>();
 
     private static String getName(IDWriteLocalizedStrings strings) {
@@ -81,6 +90,28 @@ public class DWFactory extends PrismFontFactory {
         String name = index >= 0 ? strings.GetString(index, strings.GetStringLength(index)) : null;
         strings.Release();
         return name;
+    }
+
+    private record TypographicFace(String file, int[] tags, float[] values) {}
+
+    private final HashMap<String, TypographicFace> typographicFaces = new HashMap<>();
+
+    @Override
+    protected String getTypographicFaceFile(String fontName) {
+        TypographicFace face = typographicFaces.get(fontName.toLowerCase());
+        return face == null ? null : face.file();
+    }
+
+    @Override
+    protected int[] getTypographicFaceAxisTags(String fontName) {
+        TypographicFace face = typographicFaces.get(fontName.toLowerCase());
+        return face == null ? null : face.tags();
+    }
+
+    @Override
+    protected float[] getTypographicFaceAxisValues(String fontName) {
+        TypographicFace face = typographicFaces.get(fontName.toLowerCase());
+        return face == null ? null : face.values();
     }
 
     @Override
@@ -104,7 +135,16 @@ public class DWFactory extends PrismFontFactory {
                 if (font.GetSimulations() == OS.DWRITE_FONT_SIMULATIONS_NONE) {
                     String name = getName(font.GetInformationalStrings(OS.DWRITE_INFORMATIONAL_STRING_FULL_NAME));
                     if (name != null) {
-                        (font.GetStretch() == OS.DWRITE_FONT_STRETCH_NORMAL ? normal : other).add(name);
+                        ArrayList<String> list = font.GetStretch() == OS.DWRITE_FONT_STRETCH_NORMAL ? normal : other;
+                        if (!list.contains(name)) {
+                            list.add(name);
+                            int[] tags = new int[16];
+                            float[] values = new float[16];
+                            int axes = font.GetAxisValues(tags, values);
+                            typographicFaces.put(name.toLowerCase(),
+                                    new TypographicFace(font.GetFilePath(), Arrays.copyOf(tags, axes),
+                                                        Arrays.copyOf(values, axes)));
+                        }
                     }
                 }
                 font.Release();

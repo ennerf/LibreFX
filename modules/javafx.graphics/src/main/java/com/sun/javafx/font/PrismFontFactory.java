@@ -301,6 +301,18 @@ public abstract class PrismFontFactory implements FontFactory {
          return -1;
    }
 
+    protected String getTypographicFaceFile(String fontName) {
+        return null;
+    }
+
+    protected int[] getTypographicFaceAxisTags(String fontName) {
+        return null;
+    }
+
+    protected float[] getTypographicFaceAxisValues(String fontName) {
+        return null;
+    }
+
     protected PrismFontFile createFontFileInstance(String name, String filename,
                                                    int fIndex, int instance, boolean register,
                                                    boolean embedded, boolean copy)
@@ -645,6 +657,7 @@ public abstract class PrismFontFactory implements FontFactory {
             for (PrismFontFile embeddedFont : embeddedFonts.values()) {
                 if (lcFamilyName.equals(embeddedFont.getTypographicFamilyName().toLowerCase())) {
                     faces.add(embeddedFont);
+                    faces.addAll(getVariationInstances(embeddedFont));
                 }
             }
         }
@@ -652,8 +665,19 @@ public abstract class PrismFontFactory implements FontFactory {
         ArrayList<String> family = findTypographicFamily(lcFamilyName);
         if (family == null) {
             family = familyToFontListMap.get(lcFamilyName);
+            if (!isLinux) {
+                for (PrismFontFile face : getFamilyFiles(familyName)) {
+                    ArrayList<PrismFontFile> instances = getVariationInstances(face);
+                    if (!instances.isEmpty()) {
+                        faces.add(face);
+                        faces.addAll(instances);
+                    }
+                }
+            }
         }
         if (family != null) {
+            ArrayList<String> missing = new ArrayList<>();
+            ArrayList<PrismFontFile> found = new ArrayList<>();
             for (String fontName : family) {
                 String lcFontName = fontName.toLowerCase();
                 FontResource face = fontResourceMap.get(lcFontName);
@@ -663,11 +687,60 @@ public abstract class PrismFontFactory implements FontFactory {
                         face = getFontResource(fontName, file);
                     }
                     if (face == null) {
+                        missing.add(fontName);
                         continue;
                     }
                     storeInMap(lcFontName, face);
                 }
                 faces.add(face);
+                if (face instanceof PrismFontFile file) {
+                    found.add(file);
+                }
+            }
+            for (Iterator<String> it = missing.iterator(); it.hasNext();) {
+                String fontName = it.next();
+                String file = getTypographicFaceFile(fontName);
+                PrismFontFile base = file == null ? null : createFontResource(file, 0);
+                if (base == null) {
+                    continue;
+                }
+                PrismFontFile face = base;
+                int instance = base.findVariationInstance(getTypographicFaceAxisTags(fontName),
+                                                          getTypographicFaceAxisValues(fontName));
+                if (instance > 0) {
+                    try {
+                        face = createFontFileInstance(fontName, file, base.getFontIndex(), instance,
+                                                      true, false, false);
+                    } catch (Exception e) {
+                        face = null;
+                    }
+                    if (face == null) {
+                        continue;
+                    }
+                    face.setFixedOpticalSize(true);
+                }
+                storeInMap(fontName.toLowerCase(), face);
+                faces.add(face);
+                it.remove();
+            }
+            if (!isLinux && !missing.isEmpty()) {
+                for (PrismFontFile face : getFamilyFiles(familyName)) {
+                    if (!found.contains(face)) {
+                        found.add(face);
+                        faces.add(face);
+                    }
+                }
+                for (String fontName : missing) {
+                    for (PrismFontFile file : found) {
+                        if (file.getVariationInstance() == 0 && file.findVariationInstance(fontName) > 0) {
+                            PrismFontFile face = createFontResource(fontName, file.getFileName());
+                            if (face != null && face.getVariationInstance() > 0) {
+                                faces.add(face);
+                                break;
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -680,6 +753,40 @@ public abstract class PrismFontFactory implements FontFactory {
             fr = new PrismCompositeFontResource(fr, key);
         }
         return fr;
+    }
+
+    private HashMap<PrismFontFile, ArrayList<PrismFontFile>> variationInstances;
+
+    private ArrayList<PrismFontFile> getVariationInstances(PrismFontFile file) {
+        if (variationInstances == null) {
+            variationInstances = new HashMap<>();
+        }
+        ArrayList<PrismFontFile> instances = variationInstances.get(file);
+        if (instances == null) {
+            instances = new ArrayList<>();
+            variationInstances.put(file, instances);
+            String[] names = file.getVariationInstance() == 0 ? file.getVariationNames() : new String[0];
+            for (int i = 0; i < names.length; i++) {
+                if (names[i] == null) {
+                    continue;
+                }
+                String name = file.getTypographicFamilyName() + " " + names[i];
+                try {
+                    PrismFontFile instance = createFontFileInstance(name, file.getFileName(), file.getFontIndex(),
+                                                                    i + 1, true, true, false);
+                    if (instance != null) {
+                        instances.add(instance);
+                        storeInMap(name, instance);
+                        addTmpFont(instance);
+                    }
+                } catch (Exception e) {
+                    if (PrismFontFactory.debugFonts) {
+                        e.printStackTrace();
+                    }
+                }
+            }
+        }
+        return instances;
     }
 
     protected ArrayList<String> getTypographicFamily(String lcFamilyName) {
@@ -697,12 +804,57 @@ public abstract class PrismFontFactory implements FontFactory {
         return family;
     }
 
+    private ArrayList<PrismFontFile> getFamilyFiles(String familyName) {
+        String lcFamilyName = familyName.toLowerCase();
+        ArrayList<String> names = new ArrayList<>();
+        names.add(familyName);
+        ArrayList<String> legacy = familyToFontListMap.get(lcFamilyName);
+        if (legacy != null) {
+            names.addAll(legacy);
+        }
+        ArrayList<PrismFontFile> files = new ArrayList<>();
+        for (String name : names) {
+            String lcName = name.toLowerCase();
+            FontResource face = fontResourceMap.get(lcName);
+            if (face == null) {
+                String file = findFile(lcName);
+                face = file == null ? null : getFontResource(name, file);
+            }
+            if (face instanceof PrismFontFile file && file.getVariationInstance() == 0 && !files.contains(file)
+                    && lcFamilyName.equals(file.getTypographicFamilyName().toLowerCase())) {
+                files.add(file);
+            }
+        }
+        return files;
+    }
+
+    private boolean hasVariableFamily(String familyName) {
+        String lcFamilyName = familyName.toLowerCase();
+        if (embeddedFonts != null) {
+            for (PrismFontFile embeddedFont : embeddedFonts.values()) {
+                if (lcFamilyName.equals(embeddedFont.getTypographicFamilyName().toLowerCase())
+                        && embeddedFont.getVariationNames().length > 0) {
+                    return true;
+                }
+            }
+        }
+        if (isLinux) {
+            return false;
+        }
+        for (PrismFontFile face : getFamilyFiles(familyName)) {
+            if (face.getVariationNames().length > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean hasTypographicFamily(String familyName) {
         if (familyName == null || familyName.isEmpty()) {
             return false;
         }
         getFullNameToFileMap();
-        return findTypographicFamily(familyName.toLowerCase()) != null;
+        return findTypographicFamily(familyName.toLowerCase()) != null || hasVariableFamily(familyName);
     }
 
     private static FontResource matchWeight(ArrayList<FontResource> faces, int weight, boolean italic) {
@@ -720,12 +872,16 @@ public abstract class PrismFontFactory implements FontFactory {
                 continue;
             }
             int rank = weightRank(weight, face.getWeight());
-            if (rank < bestRank) {
+            if (rank < bestRank || (rank == bestRank && hasFixedOpticalSize(best) && !hasFixedOpticalSize(face))) {
                 bestRank = rank;
                 best = face;
             }
         }
         return best;
+    }
+
+    private static boolean hasFixedOpticalSize(FontResource face) {
+        return face instanceof PrismFontFile file && file.hasFixedOpticalSize();
     }
 
     private static int weightRank(int wanted, int actual) {
@@ -1757,6 +1913,10 @@ public abstract class PrismFontFactory implements FontFactory {
             removeEmbeddedFont(fullname);
             embeddedFonts.put(fullname, fr);
             storeInMap(fullname, fr);
+            if (variationInstances != null) {
+                variationInstances.remove(fr);
+            }
+            getVariationInstances(fr);
             family = family + dotStyleStr(fr.isBold(), fr.isItalic());
             storeInMap(family, fr);
             /* The remove call is to assist the case where we have

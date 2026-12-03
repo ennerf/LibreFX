@@ -105,7 +105,7 @@ class DWFontStrike extends PrismFontStrike<DWFontFile> {
 
     IDWriteFontFace getFontFace() {
         DWFontFile fontResource = getFontResource();
-        return fontResource.getFontFace();
+        return fontResource.getFontFace(getSize());
     }
 
     RectBounds getBBox(int glyphCode) {

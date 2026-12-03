@@ -33,6 +33,7 @@ import com.sun.javafx.font.PrismFontStrike;
 import com.sun.javafx.geom.Path2D;
 import com.sun.javafx.geom.RectBounds;
 import com.sun.javafx.geom.transform.BaseTransform;
+import java.util.HashMap;
 
 class DWFontFile extends PrismFontFile {
     private IDWriteFontFace fontFace;
@@ -40,7 +41,15 @@ class DWFontFile extends PrismFontFile {
 
     DWFontFile(String name, String filename, int fIndex, boolean register,
                boolean embedded, boolean copy) throws Exception {
+        this(name, filename, fIndex, 0, register, embedded, copy);
+    }
+
+    DWFontFile(String name, String filename, int fIndex, int instance, boolean register,
+               boolean embedded, boolean copy) throws Exception {
         super(name, filename, fIndex, register, embedded, copy);
+        if (instance > 0) {
+            setVariationInstance(instance, name);
+        }
         fontFace = createFontFace();
 
         if (PrismFontFactory.debugFonts) {
@@ -111,10 +120,57 @@ class DWFontFile extends PrismFontFile {
         return fontFace;
     }
 
+    private final HashMap<Float, IDWriteFontFace> variableFaces = new HashMap<>();
+    private HashMap<Long, Float> variableAdvances;
+
+    synchronized IDWriteFontFace getFontFace(float size) {
+        float[] values = fontFace == null ? null : getAxisValues(size);
+        if (values == null) {
+            return fontFace;
+        }
+        Float key = getOpticalSize(size);
+        IDWriteFontFace face = variableFaces.get(key);
+        if (face == null && !variableFaces.containsKey(key)) {
+            IDWriteFactory factory = DWFactory.getDWriteFactory();
+            IDWriteFontFile fontFile = factory.CreateFontFileReference(getFileName());
+            if (fontFile != null) {
+                long ptr = OS.CreateVariableFontFace(factory.ptr, fontFile.ptr, getFontIndex(), getAxisTags(), values);
+                fontFile.Release();
+                if (ptr != 0) {
+                    face = new IDWriteFontFace(ptr);
+                }
+            }
+            variableFaces.put(key, face);
+        }
+        return face != null ? face : fontFace;
+    }
+
+    @Override
+    public float getAdvance(int glyphCode, float ptSize) {
+        if (fontFace == null || getAxisValues(ptSize) == null) {
+            return super.getAdvance(glyphCode, ptSize);
+        }
+        return variableAdvance(glyphCode, ptSize) * ptSize;
+    }
+
+    private synchronized float variableAdvance(int glyphCode, float size) {
+        if (variableAdvances == null) {
+            variableAdvances = new HashMap<>();
+        }
+        long key = ((long) Float.floatToIntBits(getOpticalSize(size)) << 32) | (glyphCode & 0xffffffffL);
+        Float advance = variableAdvances.get(key);
+        if (advance == null) {
+            DWRITE_GLYPH_METRICS metrics = getFontFace(size).GetDesignGlyphMetrics((short) glyphCode, false);
+            advance = metrics == null ? 0f : metrics.advanceWidth / (float) getUnitsPerEm();
+            variableAdvances.put(key, advance);
+        }
+        return advance;
+    }
+
     Path2D getGlyphOutline(int gc, float size) {
         if (fontFace == null) return null;
         if (size == 0) return new Path2D();
-        return fontFace.GetGlyphRunOutline(size, (short)gc, false);
+        return getFontFace(size).GetGlyphRunOutline(size, (short)gc, false);
     }
 
     RectBounds getBBox(int glyphCode, float size) {
@@ -146,6 +202,12 @@ class DWFontFile extends PrismFontFile {
      */
     @Override
     protected synchronized void disposeOnShutdown() {
+        for (IDWriteFontFace face : variableFaces.values()) {
+            if (face != null) {
+                face.Release();
+            }
+        }
+        variableFaces.clear();
         if (fontFace != null) {
             //If this isn't done, Windows won't delete the file, since
             // DW will have it open.

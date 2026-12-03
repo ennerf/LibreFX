@@ -25,8 +25,14 @@
 
 #ifdef WIN32
 
+#undef _WIN32_WINNT
+#undef NTDDI_VERSION
+#define _WIN32_WINNT 0x0A00
+#define NTDDI_VERSION 0x0A000007
+
 #include <windows.h>
 #include <dwrite.h>
+#include <dwrite_3.h>
 #include <d2d1.h>
 #include <wincodec.h>
 #include <vector>
@@ -1887,6 +1893,110 @@ JNIEXPORT jlong JNICALL OS_NATIVE(CreateFontFace__JIJII)
                                                           &result);
 
     return SUCCEEDED(hr) ? (jlong)result : NULL;
+}
+
+JNIEXPORT jlong JNICALL OS_NATIVE(CreateVariableFontFace)
+    (JNIEnv *env, jclass that, jlong arg0, jlong arg1, jint arg2, jintArray arg3, jfloatArray arg4)
+{
+    IDWriteFontFace5* result = NULL;
+    IDWriteFactory6* factory = NULL;
+    IDWriteFontResource* resource = NULL;
+    jint *tags = NULL;
+    jfloat *values = NULL;
+    if (!arg0 || !arg1 || !arg3 || !arg4) return NULL;
+    jsize count = env->GetArrayLength(arg3);
+    if (count <= 0 || count != env->GetArrayLength(arg4)) return NULL;
+    if ((tags = env->GetIntArrayElements(arg3, NULL)) == NULL) goto fail;
+    if ((values = env->GetFloatArrayElements(arg4, NULL)) == NULL) goto fail;
+    if (FAILED(((IDWriteFactory *)arg0)->QueryInterface(__uuidof(IDWriteFactory6), (void **)&factory))) goto fail;
+    if (FAILED(factory->CreateFontResource((IDWriteFontFile *)arg1, (UINT32)arg2, &resource))) goto fail;
+    {
+        std::vector<DWRITE_FONT_AXIS_VALUE> axes(count);
+        for (jsize i = 0; i < count; i++) {
+            UINT32 tag = (UINT32)tags[i];
+            axes[i].axisTag = (DWRITE_FONT_AXIS_TAG)(((tag & 0xFF) << 24) | ((tag & 0xFF00) << 8) |
+                                                     ((tag >> 8) & 0xFF00) | ((tag >> 24) & 0xFF));
+            axes[i].value = values[i];
+        }
+        if (FAILED(resource->CreateFontFace(DWRITE_FONT_SIMULATIONS_NONE, axes.data(), (UINT32)count, &result))) {
+            result = NULL;
+        }
+    }
+fail:
+    if (resource) resource->Release();
+    if (factory) factory->Release();
+    if (values) env->ReleaseFloatArrayElements(arg4, values, JNI_ABORT);
+    if (tags) env->ReleaseIntArrayElements(arg3, tags, JNI_ABORT);
+    return (jlong)(IDWriteFontFace *)result;
+}
+
+JNIEXPORT jstring JNICALL OS_NATIVE(GetFontFilePath)
+    (JNIEnv *env, jclass that, jlong arg0)
+{
+    jstring result = NULL;
+    IDWriteFontFace* face = NULL;
+    IDWriteFontFile* file = NULL;
+    IDWriteFontFileLoader* loader = NULL;
+    IDWriteLocalFontFileLoader* local = NULL;
+    const void* key = NULL;
+    UINT32 keySize = 0;
+    UINT32 count = 1;
+    UINT32 length = 0;
+    if (!arg0) return NULL;
+    if (FAILED(((IDWriteFont *)arg0)->CreateFontFace(&face))) goto fail;
+    if (FAILED(face->GetFiles(&count, &file)) || !file) goto fail;
+    if (FAILED(file->GetLoader(&loader))) goto fail;
+    if (FAILED(loader->QueryInterface(__uuidof(IDWriteLocalFontFileLoader), (void **)&local))) goto fail;
+    if (FAILED(file->GetReferenceKey(&key, &keySize))) goto fail;
+    if (FAILED(local->GetFilePathLengthFromKey(key, keySize, &length))) goto fail;
+    {
+        std::vector<WCHAR> path(length + 1);
+        if (SUCCEEDED(local->GetFilePathFromKey(key, keySize, path.data(), length + 1))) {
+            result = env->NewString((const jchar *)path.data(), (jsize)length);
+        }
+    }
+fail:
+    if (local) local->Release();
+    if (loader) loader->Release();
+    if (file) file->Release();
+    if (face) face->Release();
+    return result;
+}
+
+JNIEXPORT jint JNICALL OS_NATIVE(GetFontAxisValues)
+    (JNIEnv *env, jclass that, jlong arg0, jintArray arg1, jfloatArray arg2)
+{
+    jint result = 0;
+    IDWriteFontFace* face = NULL;
+    IDWriteFontFace5* face5 = NULL;
+    if (!arg0 || !arg1 || !arg2) return 0;
+    jsize capacity = env->GetArrayLength(arg1);
+    if (capacity > env->GetArrayLength(arg2)) capacity = env->GetArrayLength(arg2);
+    if (FAILED(((IDWriteFont *)arg0)->CreateFontFace(&face))) goto fail;
+    if (FAILED(face->QueryInterface(__uuidof(IDWriteFontFace5), (void **)&face5))) goto fail;
+    {
+        UINT32 count = face5->GetFontAxisValueCount();
+        if (count > 0 && count <= (UINT32)capacity) {
+            std::vector<DWRITE_FONT_AXIS_VALUE> axes(count);
+            if (SUCCEEDED(face5->GetFontAxisValues(axes.data(), count))) {
+                std::vector<jint> tags(count);
+                std::vector<jfloat> values(count);
+                for (UINT32 i = 0; i < count; i++) {
+                    UINT32 tag = (UINT32)axes[i].axisTag;
+                    tags[i] = (jint)(((tag & 0xFF) << 24) | ((tag & 0xFF00) << 8) |
+                                     ((tag >> 8) & 0xFF00) | ((tag >> 24) & 0xFF));
+                    values[i] = axes[i].value;
+                }
+                env->SetIntArrayRegion(arg1, 0, (jsize)count, tags.data());
+                env->SetFloatArrayRegion(arg2, 0, (jsize)count, values.data());
+                result = (jint)count;
+            }
+        }
+    }
+fail:
+    if (face5) face5->Release();
+    if (face) face->Release();
+    return result;
 }
 
 JNIEXPORT jlong JNICALL OS_NATIVE(CreateTextLayout)

@@ -727,6 +727,24 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
     private float opticalMin;
     private float opticalMax;
     private float[] axisDefaults = new float[0];
+    private int[] axisTags = new int[0];
+
+    public int[] getAxisTags() {
+        readVariations();
+        return axisTags;
+    }
+
+    public float[] getAxisValues(float size) {
+        readVariations();
+        if (axisDefaults.length == 0 || (variationInstance == 0 && opticalAxis < 0)) {
+            return null;
+        }
+        float[] values = (variationInstance > 0 ? instanceCoords[variationInstance - 1] : axisDefaults).clone();
+        if (opticalAxis >= 0) {
+            values[opticalAxis] = getOpticalSize(size);
+        }
+        return values;
+    }
     private float[][] instanceCoords = new float[0][];
 
     public int getVariationInstance() {
@@ -738,8 +756,24 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
         if (opticalAxis < 0) {
             return -1;
         }
+        if (hasFixedOpticalSize()) {
+            return instanceCoords[variationInstance - 1][opticalAxis];
+        }
         float points = Math.round(size * 0.75f * 2) / 2f;
         return Math.max(opticalMin, Math.min(opticalMax, points));
+    }
+
+    private boolean fixedOpticalSize;
+
+    public void setFixedOpticalSize(boolean fixedOpticalSize) {
+        this.fixedOpticalSize = fixedOpticalSize;
+    }
+
+    public boolean hasFixedOpticalSize() {
+        readVariations();
+        return opticalAxis >= 0 && variationInstance > 0
+                && (fixedOpticalSize
+                    || instanceCoords[variationInstance - 1][opticalAxis] != axisDefaults[opticalAxis]);
     }
 
     public float[] getVariationCoords(float size) {
@@ -770,9 +804,11 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
                 int weightAxis = -1;
                 int optical = -1;
                 float[] defaults = new float[axisCount];
+                int[] tags = new int[axisCount];
                 for (int a = 0; a < axisCount; a++) {
                     int axis = axesOffset + a * axisSize;
                     int tag = fvar.getInt(axis);
+                    tags[a] = tag;
                     defaults[a] = fvar.getInt(axis + 8) / 65536f;
                     if (tag == wghtTag) {
                         weightAxis = a;
@@ -796,6 +832,7 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
                     }
                 }
                 axisDefaults = defaults;
+                axisTags = tags;
                 instanceCoords = coords;
                 opticalAxis = optical;
             }
@@ -842,6 +879,36 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
             }
         }
         return found;
+    }
+
+    public String[] getVariationNames() {
+        readVariations();
+        return variationNames;
+    }
+
+    public int findVariationInstance(int[] tags, float[] values) {
+        readVariations();
+        if (tags == null || values == null || axisTags == null || tags.length == 0) {
+            return 0;
+        }
+        for (int i = 0; i < instanceCoords.length; i++) {
+            float[] coords = instanceCoords[i];
+            boolean same = coords != null && variationNames[i] != null;
+            for (int axis = 0; same && axis < axisTags.length && axis < coords.length; axis++) {
+                boolean found = false;
+                for (int t = 0; t < tags.length; t++) {
+                    if (tags[t] == axisTags[axis]) {
+                        found = Math.abs(values[t] - coords[axis]) < 0.01f;
+                        break;
+                    }
+                }
+                same = found;
+            }
+            if (same) {
+                return i + 1;
+            }
+        }
+        return 0;
     }
 
     public int findVariationInstance(String name) {

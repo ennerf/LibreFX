@@ -118,7 +118,7 @@ public class DWGlyphLayout extends GlyphLayout {
             slot = getInitialSlot(fr);
             fr = ((CompositeFontResource)fr).getSlotResource(slot);
         }
-        IDWriteFontFace face = ((DWFontFile)fr).getFontFace();
+        IDWriteFontFace face = ((DWFontFile)fr).getFontFace(font.getSize());
         if (face == null) return;
 
         IDWriteFactory factory = DWFactory.getDWriteFactory();

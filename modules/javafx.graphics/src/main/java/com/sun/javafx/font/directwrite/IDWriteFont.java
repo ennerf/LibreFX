@@ -50,6 +50,14 @@ class IDWriteFont extends IUnknown {
         return result != 0 ? new IDWriteLocalizedStrings(result) : null;
     }
 
+    String GetFilePath() {
+        return OS.GetFontFilePath(ptr);
+    }
+
+    int GetAxisValues(int[] tags, float[] values) {
+        return OS.GetFontAxisValues(ptr, tags, values);
+    }
+
     int GetSimulations() {
         return OS.GetSimulations(ptr);
     }
