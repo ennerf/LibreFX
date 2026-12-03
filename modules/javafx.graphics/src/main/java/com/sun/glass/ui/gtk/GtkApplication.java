@@ -477,6 +477,7 @@ final class GtkApplication extends Application implements
     public Map<String, Class<?>> getPlatformKeys() {
         return Map.ofEntries(
             Map.entry("GTK.theme_name", String.class),
+            Map.entry("GTK.font_name", String.class),
             Map.entry("GTK.theme_fg_color", Color.class),
             Map.entry("GTK.theme_bg_color", Color.class),
             Map.entry("GTK.theme_base_color", Color.class),

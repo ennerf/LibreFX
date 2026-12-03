@@ -25,6 +25,9 @@
 
 package com.sun.javafx.font;
 
+import java.util.Map;
+import java.util.Arrays;
+import com.sun.javafx.application.PlatformImpl;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -255,6 +258,86 @@ public class FontConfigManager {
         }
     }
 
+    private static final String[] DESKTOP_STYLE_WORDS = {
+        "regular", "roman", "normal", "book", "bold", "italic", "oblique", "thin", "light", "medium",
+        "heavy", "black", "semibold", "semi-bold", "demibold", "demi-bold", "extrabold", "extra-bold",
+        "ultrabold", "ultra-bold", "extralight", "extra-light", "ultralight", "ultra-light",
+        "condensed", "semi-condensed", "expanded"
+    };
+    private static String desktopFamily;
+    private static float desktopSize = -1;
+    private static boolean desktopFontRead;
+    private static FcCompFont[] desktopFonts;
+
+    private static synchronized boolean readDesktopFont() {
+        if (desktopFontRead) {
+            return true;
+        }
+        Map<String, Object> prefs = PlatformImpl.getPlatformPreferences();
+        if (prefs == null) {
+            return false;
+        }
+        desktopFontRead = true;
+        if (!(prefs.get("GTK.font_name") instanceof String description)) {
+            return true;
+        }
+        int at = description.indexOf('@');
+        if (at >= 0) {
+            description = description.substring(0, at);
+        }
+        ArrayList<String> words = new ArrayList<>(Arrays.asList(description.trim().split("[\\s,]+")));
+        if (!words.isEmpty()) {
+            String last = words.get(words.size() - 1).toLowerCase(Locale.ROOT);
+            boolean pixels = last.endsWith("px");
+            try {
+                float size = Float.parseFloat(pixels ? last.substring(0, last.length() - 2) : last);
+                if (size > 0) {
+                    desktopSize = pixels ? size : size * 96f / 72f;
+                }
+                words.remove(words.size() - 1);
+            } catch (NumberFormatException e) {
+            }
+        }
+        while (words.size() > 1
+                && Arrays.asList(DESKTOP_STYLE_WORDS).contains(words.get(words.size() - 1).toLowerCase(Locale.ROOT))) {
+            words.remove(words.size() - 1);
+        }
+        if (!words.isEmpty() && !words.get(0).isEmpty()) {
+            desktopFamily = String.join(" ", words);
+        }
+        if (debugFonts) {
+            System.err.println("Desktop font family=" + desktopFamily + " size=" + desktopSize);
+        }
+        return true;
+    }
+
+    public static float getDesktopFontSize() {
+        return readDesktopFont() ? desktopSize : 0;
+    }
+
+    private static synchronized FcCompFont[] getDesktopFonts() {
+        if (desktopFonts != null || !useFontConfig || fontConfigFailed) {
+            return desktopFonts;
+        }
+        if (!readDesktopFont() || desktopFamily == null) {
+            return null;
+        }
+        String family = desktopFamily.replaceAll("([\\\\:,-])", "\\\\$1");
+        String[] styles = {":regular:roman", ":bold:roman", ":regular:italic", ":bold:italic"};
+        FcCompFont[] fonts = new FcCompFont[styles.length];
+        for (int i = 0; i < fonts.length; i++) {
+            fonts[i] = new FcCompFont();
+            fonts[i].fcName = family + styles[i];
+            fonts[i].fcFamily = desktopFamily;
+            fonts[i].style = i;
+        }
+        if (!getFontConfig(getFCLocaleStr(), fonts, true)) {
+            return null;
+        }
+        desktopFonts = fonts;
+        return desktopFonts;
+    }
+
     private static String mapFxToFcLogicalFamilyName(String fxName) {
         if (fxName.equals("serif")) {
             return "serif";
@@ -278,6 +361,13 @@ public class FontConfigManager {
         int style = (bold) ? 1 : 0;
         if (italic) {
             style +=2;
+        }
+
+        if (fxFamilyName.equalsIgnoreCase("System")) {
+            FcCompFont[] desktop = getDesktopFonts();
+            if (desktop != null && desktop[style].firstFont != null) {
+                return desktop[style];
+            }
         }
 
         FcCompFont fcInfo = null;

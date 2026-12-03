@@ -153,6 +153,13 @@ jobject PlatformSupport::collectPreferences() const {
         putString(env, prefs, "GTK.theme_name", themeName);
         g_free(themeName);
 
+        gchar* fontName = NULL;
+        g_object_get(settings, "gtk-font-name", &fontName, NULL);
+        if (fontName != NULL) {
+            putString(env, prefs, "GTK.font_name", fontName);
+            g_free(fontName);
+        }
+
         gboolean enableAnimations = true;
         g_object_get(settings, "gtk-enable-animations", &enableAnimations, NULL);
         putBoolean(env, prefs, "GTK.enable_animations", enableAnimations);

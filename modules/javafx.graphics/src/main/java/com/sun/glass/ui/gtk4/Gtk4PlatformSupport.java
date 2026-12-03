@@ -133,6 +133,10 @@ final class Gtk4PlatformSupport {
         if (themeName != null) {
             prefs.put("GTK.theme_name", themeName);
         }
+        String fontName = settings.getStringProperty("gtk-font-name");
+        if (fontName != null) {
+            prefs.put("GTK.font_name", fontName);
+        }
         prefs.put("GTK.enable_animations", settings.getBooleanProperty("gtk-enable-animations"));
         if (settings.hasProperty("gtk-overlay-scrolling")) {
             prefs.put("GTK.overlay_scrolling", settings.getBooleanProperty("gtk-overlay-scrolling"));
@@ -157,6 +161,7 @@ final class Gtk4PlatformSupport {
     static Map<String, Class<?>> getKeys() {
         Map<String, Class<?>> keys = new HashMap<>();
         keys.put("GTK.theme_name", String.class);
+        keys.put("GTK.font_name", String.class);
         for (String name : COLORS) {
             keys.put("GTK." + name, Color.class);
         }

@@ -1991,7 +1991,11 @@ public abstract class PrismFontFactory implements FontFactory {
                     systemFontSize = 13f; // same as desktop Linux
                 }
             } else {
-                systemFontSize = 13f; // Gnome uses 13.
+                float desktopSize = FontConfigManager.getDesktopFontSize();
+                if (desktopSize == 0) {
+                    return 13f;
+                }
+                systemFontSize = desktopSize > 0 ? desktopSize : 13f;
             }
         }
         return systemFontSize;
