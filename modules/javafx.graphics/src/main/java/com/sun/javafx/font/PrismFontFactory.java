@@ -1190,7 +1190,57 @@ public abstract class PrismFontFactory implements FontFactory {
             }
         }
 
+        if (name != null && file == null) {
+            fr = findFamilyFace(name);
+            if (fr != null) {
+                if (wantComp) {
+                    fr = new PrismCompositeFontResource(fr, name.toLowerCase());
+                }
+                return fr;
+            }
+        }
+
         /* can't find the requested font, caller will fall back to default */
+        return null;
+    }
+
+    private boolean isFamilyName(String lcFamilyName) {
+        if (familyToFontListMap.containsKey(lcFamilyName) || findTypographicFamily(lcFamilyName) != null) {
+            return true;
+        }
+        if (embeddedFonts != null) {
+            for (PrismFontFile embeddedFont : embeddedFonts.values()) {
+                if (lcFamilyName.equals(embeddedFont.getTypographicFamilyName().toLowerCase())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private FontResource findFamilyFace(String name) {
+        String lcName = name.toLowerCase();
+        for (int end = name.lastIndexOf(' '); end > 0; end = name.lastIndexOf(' ', end - 1)) {
+            String familyName = name.substring(0, end);
+            if (!isFamilyName(familyName.toLowerCase())) {
+                continue;
+            }
+            getFontResource(familyName, 400, false, false);
+            FontResource fr = lookupResource(lcName, false);
+            if (fr != null) {
+                return fr;
+            }
+            String style = lcName.substring(end + 1);
+            boolean bold = style.equals("bold") || style.equals("bold italic");
+            boolean italic = style.equals("italic") || style.equals("bold italic");
+            if (bold || italic) {
+                fr = getFontResource(familyName, bold ? 700 : 400, italic, false);
+                if (fr != null && lcName.equals(fr.getFullName().toLowerCase())) {
+                    return fr;
+                }
+            }
+            return null;
+        }
         return null;
     }
 
