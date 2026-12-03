@@ -814,6 +814,13 @@ public non-sealed class Text extends Shape {
         return getTextAttribute().baselineOffsetProperty();
     }
 
+    /**
+     * Specifies whether this text is optimized for readability or for
+     * smooth animation.
+     *
+     * @defaultValue {@code TextMotion.STATIC}
+     * @since 27
+     */
     private ObjectProperty<TextMotion> textMotion;
 
     public final void setTextMotion(TextMotion value) {

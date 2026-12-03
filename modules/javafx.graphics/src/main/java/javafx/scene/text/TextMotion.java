@@ -25,7 +25,19 @@
 
 package javafx.scene.text;
 
+/**
+ * Specifies how text is rendered when it is static or animated.
+ *
+ * @since 27
+ */
 public enum TextMotion {
+    /**
+     * Text is optimized for readability at rest. This is the default.
+     */
     STATIC,
+    /**
+     * Text is rendered so that it moves and resizes smoothly, without
+     * snapping glyphs to the pixel grid.
+     */
     ANIMATED
 }
