@@ -604,6 +604,120 @@ public abstract class PrismFontFactory implements FontFactory {
         return fr;
     }
 
+    public synchronized FontResource getFontResource(String familyName, int weight,
+                                                     boolean italic, boolean wantComp) {
+        if (familyName == null || familyName.isEmpty()) {
+            return null;
+        }
+        String lcFamilyName = familyName.toLowerCase();
+        String key = lcFamilyName + "." + weight + (italic ? "i" : "");
+        FontResource fr = lookupResource(key, wantComp);
+        if (fr != null) {
+            return fr;
+        }
+
+        ArrayList<FontResource> faces = new ArrayList<>();
+        if (embeddedFonts != null) {
+            for (PrismFontFile embeddedFont : embeddedFonts.values()) {
+                if (lcFamilyName.equals(embeddedFont.getTypographicFamilyName().toLowerCase())) {
+                    faces.add(embeddedFont);
+                }
+            }
+        }
+        getFullNameToFileMap();
+        ArrayList<String> family = isLinux ? FontConfigManager.getTypographicFamily(lcFamilyName) : null;
+        if (family == null) {
+            family = familyToFontListMap.get(lcFamilyName);
+        }
+        if (family != null) {
+            for (String fontName : family) {
+                String lcFontName = fontName.toLowerCase();
+                FontResource face = fontResourceMap.get(lcFontName);
+                if (face == null) {
+                    String file = findFile(lcFontName);
+                    if (file != null) {
+                        face = getFontResource(fontName, file);
+                    }
+                    if (face == null) {
+                        continue;
+                    }
+                    storeInMap(lcFontName, face);
+                }
+                faces.add(face);
+            }
+        }
+
+        fr = matchWeight(faces, weight, italic);
+        if (fr == null) {
+            return null;
+        }
+        storeInMap(key, fr);
+        if (wantComp) {
+            fr = new PrismCompositeFontResource(fr, key);
+        }
+        return fr;
+    }
+
+    private static FontResource matchWeight(ArrayList<FontResource> faces, int weight, boolean italic) {
+        boolean sameSlant = false;
+        for (FontResource face : faces) {
+            if (face.isItalic() == italic) {
+                sameSlant = true;
+                break;
+            }
+        }
+        FontResource best = null;
+        int bestRank = Integer.MAX_VALUE;
+        for (FontResource face : faces) {
+            if (sameSlant && face.isItalic() != italic) {
+                continue;
+            }
+            int rank = weightRank(weight, face.getWeight());
+            if (rank < bestRank) {
+                bestRank = rank;
+                best = face;
+            }
+        }
+        return best;
+    }
+
+    private static int weightRank(int wanted, int actual) {
+        if (actual == wanted) {
+            return 0;
+        }
+        int distance = Math.abs(actual - wanted);
+        if (wanted >= 400 && wanted <= 500) {
+            if (actual > wanted && actual <= 500) {
+                return distance;
+            }
+            return actual < wanted ? 1000 + distance : 2000 + distance;
+        }
+        if (wanted < 400) {
+            return actual < wanted ? distance : 1000 + distance;
+        }
+        return actual > wanted ? distance : 1000 + distance;
+    }
+
+    @Override
+    public synchronized PGFont createFont(String familyName, int weight,
+                                          boolean italic, float size) {
+        boolean bold = weight >= 700;
+        if (weight == 400 || weight == 700) {
+            return createFont(familyName, bold, italic, size);
+        }
+        if (familyName != null && !familyName.isEmpty() && !isExcluded(familyName)) {
+            PGFont logFont = LogicalFont.getLogicalFont(familyName, bold, italic, size);
+            if (logFont != null) {
+                return logFont;
+            }
+            FontResource fr = getFontResource(familyName, weight, italic, true);
+            if (fr != null) {
+                return new PrismFont(fr, fr.getFullName(), size);
+            }
+        }
+        return createFont(familyName, bold, italic, size);
+    }
+
     @Override
     public synchronized PGFont createFont(String familyName, boolean bold,
                                           boolean italic, float size) {

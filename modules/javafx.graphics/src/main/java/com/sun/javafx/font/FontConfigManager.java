@@ -220,7 +220,14 @@ public class FontConfigManager {
         (HashMap<String,String> fontToFileMap,
          HashMap<String,String> fontToFamilyNameMap,
          HashMap<String,ArrayList<String>> familyToFontListMap,
+         HashMap<String,ArrayList<String>> typographicFamilyToFontListMap,
          Locale locale);
+
+    private static HashMap<String,ArrayList<String>> typographicFamilies;
+
+    public static synchronized ArrayList<String> getTypographicFamily(String lcFamilyName) {
+        return typographicFamilies == null ? null : typographicFamilies.get(lcFamilyName);
+    }
 
     public static void populateMaps
         (HashMap<String,String> fontToFileMap,
@@ -230,8 +237,12 @@ public class FontConfigManager {
 
         boolean pnm = false;
         if (useFontConfig && !fontConfigFailed) {
+            HashMap<String,ArrayList<String>> typographic = new HashMap<>();
             pnm = populateMapsNative(fontToFileMap, fontToFamilyNameMap,
-                                familyToFontListMap, locale);
+                                familyToFontListMap, typographic, locale);
+            synchronized (FontConfigManager.class) {
+                typographicFamilies = typographic;
+            }
 
         }
 

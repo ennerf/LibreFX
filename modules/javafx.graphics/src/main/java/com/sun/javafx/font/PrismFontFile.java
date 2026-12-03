@@ -62,6 +62,8 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
     // then its really expensive as all font files need to be opened.
     //
     String familyName;           /* Family font name (English) */
+    private String typographicFamilyName;
+    private int weight;
     protected String fullName;   /* Full font name (English)   */
     String psName;               /* PostScript font name       */
     String localeFamilyName;
@@ -694,6 +696,7 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
             int fsSelection = os_2Table.getChar(62) & 0xffff;
             isItalic = (fsSelection & fsSelectionItalicBit) != 0;
             isBold   = (fsSelection & fsSelectionBoldBit) != 0;
+            weight = os_2Table.getChar(4) & 0xffff;
         } else {
             DirectoryEntry headDE = getDirectoryEntry(headTag);
             Buffer headTable = filereader.readBlock(headDE.offset,
@@ -707,6 +710,15 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
     @Override
     public boolean isBold() {
         return isBold;
+    }
+
+    @Override
+    public int getWeight() {
+        return weight >= 1 && weight <= 1000 ? weight : (isBold ? 700 : 400);
+    }
+
+    public String getTypographicFamilyName() {
+        return typographicFamilyName != null ? typographicFamilyName : familyName;
     }
 
     @Override
@@ -756,6 +768,7 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
     /* MS locale id for US English is the "default" */
     public static final short MS_ENGLISH_LOCALE_ID = 0x0409; // 1033 decimal
     public static final int FAMILY_NAME_ID = 1;
+    public static final int TYPOGRAPHIC_FAMILY_NAME_ID = 16;
     public static final int STYLE_NAME_ID = 2;
     public static final int FULL_NAME_ID = 4;
     public static final int PS_NAME_ID = 6;
@@ -808,6 +821,15 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
             String tmpName = null;
             String enc;
             switch (nameID) {
+
+            case TYPOGRAPHIC_FAMILY_NAME_ID:
+
+                if (typographicFamilyName == null || langID == MS_ENGLISH_LOCALE_ID) {
+                    buffer.get(namePtr, name, 0, nameLen);
+                    enc = platformID == MAC_PLATFORM_ID ? "US-ASCII" : "UTF-16BE";
+                    typographicFamilyName = new String(name, 0, nameLen, enc);
+                }
+                break;
 
             case FAMILY_NAME_ID:
 

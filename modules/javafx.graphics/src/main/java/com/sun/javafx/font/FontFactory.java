@@ -34,6 +34,10 @@ public interface FontFactory {
     public PGFont createFont(String family,
                              boolean bold, boolean italic, float size);
 
+    public default PGFont createFont(String family, int weight, boolean italic, float size) {
+        return createFont(family, weight >= 700, italic, size);
+    }
+
     /**
      * Creates a new Font object by replicating the current Font object
      * and applying a new bold style, italic style, and size to it.

@@ -149,6 +149,11 @@ class PrismCompositeFontResource implements CompositeFontResource {
     }
 
     @Override
+    public int getWeight() {
+        return primaryResource.getWeight();
+    }
+
+    @Override
     public boolean isItalic() {
         return primaryResource.isItalic();
     }

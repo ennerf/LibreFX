@@ -552,6 +552,7 @@ Java_com_sun_javafx_font_FontConfigManager_populateMapsNative
  jobject fontToFileMap,
  jobject fontToFamilyNameMap,
  jobject familyToFontListMap,
+ jobject typoFamilyToFontListMap,
  jobject locale
  )
 {
@@ -680,6 +681,7 @@ Java_com_sun_javafx_font_FontConfigManager_populateMapsNative
 
         FcChar8 *family = NULL;
         FcChar8 *familyEN = NULL;
+        FcChar8 *familyFirst = NULL;
         FcChar8 *familyLang = NULL;
         FcChar8 *fullName = NULL;
         FcChar8 *fullNameEN = NULL;
@@ -729,6 +731,9 @@ Java_com_sun_javafx_font_FontConfigManager_populateMapsNative
                 (familyEN == NULL || (strcmp((char*)familyLang, "en") == 0)))
             {
                 familyEN = family;
+            }
+            if (n == 0 && family != NULL) {
+                familyFirst = family;
             }
             if (((*FcPatternGetString)(fp, FC_FULLNAME, n, &fullName)
                 == FcResultMatch) &&
@@ -832,6 +837,44 @@ Java_com_sun_javafx_font_FontConfigManager_populateMapsNative
         (*env)->CallObjectMethod(env, jList, addMID, jFullNameStr);
         if ((*env)->ExceptionOccurred(env)) {
             return JNI_FALSE;
+        }
+
+        if (typoFamilyToFontListMap != NULL && familyFirst != NULL) {
+            jstring jTypoStr = (*env)->NewStringUTF(env, (const char*)familyFirst);
+            if (jTypoStr != NULL) {
+                jstring jTypoStrLC = (*env)->CallObjectMethod(env, jTypoStr,
+                                                              toLowerCaseMID, locale);
+                if ((*env)->ExceptionOccurred(env)) {
+                    return JNI_FALSE;
+                }
+                if (jTypoStrLC != NULL) {
+                    jobject jTypoList = (*env)->CallObjectMethod(env, typoFamilyToFontListMap,
+                                                                 getMID, jTypoStrLC);
+                    if ((*env)->ExceptionOccurred(env)) {
+                        return JNI_FALSE;
+                    }
+                    if (jTypoList == NULL) {
+                        jTypoList = (*env)->NewObject(env, arrayListClass, arrayListCtr, 4);
+                        if ((*env)->ExceptionOccurred(env)) {
+                            return JNI_FALSE;
+                        }
+                        (*env)->CallObjectMethod(env, typoFamilyToFontListMap,
+                                                 putMID, jTypoStrLC, jTypoList);
+                        if ((*env)->ExceptionOccurred(env)) {
+                            return JNI_FALSE;
+                        }
+                    }
+                    if (jTypoList != NULL) {
+                        (*env)->CallObjectMethod(env, jTypoList, addMID, jFullNameStr);
+                        if ((*env)->ExceptionOccurred(env)) {
+                            return JNI_FALSE;
+                        }
+                        (*env)->DeleteLocalRef(env, jTypoList);
+                    }
+                    (*env)->DeleteLocalRef(env, jTypoStrLC);
+                }
+                (*env)->DeleteLocalRef(env, jTypoStr);
+            }
         }
         /* Now referenced from the passed in maps, so can delete local refs. */
         (*env)->DeleteLocalRef(env, jFileStr);

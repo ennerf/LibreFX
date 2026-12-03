@@ -98,6 +98,10 @@ public interface FontResource {
 
     public boolean isBold();
 
+    public default int getWeight() {
+        return isBold() ? 700 : 400;
+    }
+
     public boolean isItalic();
 
     public float getAdvance(int gc, float size);

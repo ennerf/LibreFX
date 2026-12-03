@@ -189,10 +189,9 @@ public class PrismFontLoader extends FontLoader {
 
         // REMIND. Some day need to have better granularity.
 
-        boolean bold = weight != null &&
-                       weight.ordinal() >= FontWeight.BOLD.ordinal();
         boolean italic = posture == FontPosture.ITALIC;
-        PGFont prismFont = fontFactory.createFont(family, bold, italic, size);
+        PGFont prismFont = fontFactory.createFont(family,
+                weight == null ? FontWeight.NORMAL.getWeight() : weight.getWeight(), italic, size);
 
         // Create Font and set implementation
         Font fxFont = FontHelper.nativeFont(prismFont, prismFont.getName(),
