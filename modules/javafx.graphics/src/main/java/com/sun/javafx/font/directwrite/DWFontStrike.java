@@ -41,6 +41,7 @@ class DWFontStrike extends PrismFontStrike<DWFontFile> {
     static final boolean SUBPIXEL_ON;
     static final boolean SUBPIXEL_Y;
     static final boolean SUBPIXEL_NATIVE;
+    static final int SUBPIXEL_POSITIONS = 4;
     static {
         int mode = PrismFontFactory.getFontFactory().getSubPixelMode();
         SUBPIXEL_ON = (mode & PrismFontFactory.SUB_PIXEL_ON) != 0;
@@ -78,30 +79,21 @@ class DWFontStrike extends PrismFontStrike<DWFontFile> {
 
     @Override
     public int getQuantizedPosition(Point2D point) {
-        if (SUBPIXEL_ON && (matrix == null || SUBPIXEL_NATIVE)) {
+        if (SUBPIXEL_ON && (matrix == null || SUBPIXEL_NATIVE || (matrix.m12 == 0 && matrix.m21 == 0))) {
             /* Using DirectWrite to produce subpixel glyph masks for grayscale
              * text and (by default) let Prism produce subpixel glyphs for LCD
              * using shaders (thus, saving texture and memory).
              */
             if (getAAMode() == FontResource.AA_GREYSCALE || SUBPIXEL_NATIVE) {
-                float subPixel = point.x;
-                point.x = (int)point.x;
-                subPixel -= point.x;
-                int index = 0;
-                if (subPixel >= 0.66f) {
-                    index = 2;
-                } else if (subPixel >= 0.33f) {
-                    index = 1;
-                }
+                float x = point.x + 0.5f / SUBPIXEL_POSITIONS;
+                float whole = (float) Math.floor(x);
+                point.x = whole;
+                int index = (int) ((x - whole) * SUBPIXEL_POSITIONS);
                 if (SUBPIXEL_Y) {
-                    subPixel = point.y;
-                    point.y = (int)point.y;
-                    subPixel -= point.y;
-                    if (subPixel >= 0.66f) {
-                        index += 6;
-                    } else if (subPixel >= 0.33f) {
-                        index += 3;
-                    }
+                    float y = point.y + 0.5f / SUBPIXEL_POSITIONS;
+                    float wholeY = (float) Math.floor(y);
+                    point.y = wholeY;
+                    index += (int) ((y - wholeY) * SUBPIXEL_POSITIONS) * SUBPIXEL_POSITIONS;
                 } else {
                     point.y = Math.round(point.y);
                 }

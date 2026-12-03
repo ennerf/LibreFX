@@ -57,7 +57,8 @@ public class DWGlyph implements Glyph {
     DWGlyph(DWFontStrike strike, int glyphCode, boolean drawShapes) {
         this.strike = strike;
         this.drawShapes = drawShapes;
-        int size = DWFontStrike.SUBPIXEL_Y ? 9 : 3;
+        int n = DWFontStrike.SUBPIXEL_POSITIONS;
+        int size = DWFontStrike.SUBPIXEL_Y ? n * n : n;
         this.pixelData = new byte[size][];
         this.rects = new RECT[size];
 
@@ -338,17 +339,9 @@ public class DWGlyph implements Glyph {
          * Note: The same cache is not implemented on CTGlyph.
          */
         if (data == null) {
-            float x = 0, y = 0;
-            int index = subPixel;
-            if (index >= 6) {
-                index -= 6;
-                y = 0.66f;
-            } else if (index >= 3) {
-                index -= 3;
-                y = 0.33f;
-            }
-            if (index == 1) x = 0.33f;
-            if (index == 2) x = 0.66f;
+            int n = DWFontStrike.SUBPIXEL_POSITIONS;
+            float x = (subPixel % n) / (float) n;
+            float y = (subPixel / n) / (float) n;
             pixelData[subPixel] = data = isLCDGlyph() ? getLCDMask(x, y) :
                                                         getD2DMask(x, y, false);
             rects[subPixel] = rect;
