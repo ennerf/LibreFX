@@ -40,11 +40,38 @@ import com.sun.javafx.text.TextRun;
 public class DWGlyphLayout extends GlyphLayout {
 
     private static final String LOCALE = "en-us";
+    private static final int UNKNOWN = 0;
+    private static final int LATIN = 1;
+    private static final int COMMON = 2;
+    private static final DWRITE_SCRIPT_ANALYSIS[] KNOWN = new DWRITE_SCRIPT_ANALYSIS[3];
+
+    private static int classify(char[] chars, int start, int length) {
+        boolean letter = false;
+        for (int i = start; i < start + length; i++) {
+            char c = chars[i];
+            if (c >= 0x0250 || c < 0x20) {
+                return UNKNOWN;
+            }
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= 0xC0 && c != 0xD7 && c != 0xF7)) {
+                letter = true;
+            } else if (c >= 0x7F) {
+                return UNKNOWN;
+            }
+        }
+        return letter ? LATIN : COMMON;
+    }
 
     @Override
     protected TextRun addTextRun(PrismTextLayout layout, char[] chars, int start,
                                  int length, PGFont font, TextSpan span, byte level) {
 
+        int kind = (level & 1) == 0 ? classify(chars, start, length) : UNKNOWN;
+        DWRITE_SCRIPT_ANALYSIS known = KNOWN[kind];
+        if (known != null) {
+            TextRun textRun = new TextRun(start, length, level, true, known.script, span, known.shapes, false);
+            layout.addTextRun(textRun);
+            return textRun;
+        }
         IDWriteFactory factory = DWFactory.getDWriteFactory();
         IDWriteTextAnalyzer analyzer = factory.CreateTextAnalyzer();
         if (analyzer == null) {
@@ -66,6 +93,9 @@ public class DWGlyphLayout extends GlyphLayout {
                 int runStart = sink.GetStart();
                 int runLength = sink.GetLength();
                 DWRITE_SCRIPT_ANALYSIS analysis = sink.GetAnalysis();
+                if (kind != UNKNOWN && runStart == 0 && runLength == length) {
+                    KNOWN[kind] = analysis;
+                }
                 textRun = new TextRun(start + runStart, runLength, level, true,
                                       analysis.script, span,
                                       analysis.shapes, false);
