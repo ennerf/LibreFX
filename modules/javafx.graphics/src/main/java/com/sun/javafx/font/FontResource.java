@@ -40,6 +40,9 @@ public interface FontResource {
     public static final int AA_GREYSCALE = 0;
     public static final int AA_LCD       = 1;
     public static final int AA_GREYSCALE_UNHINTED = 2;
+    public static final int AA_MODE_MASK = 0xF;
+    public static final int AA_LUMINANCE_SHIFT = 4;
+    public static final int AA_LUMINANCE_MAX = 7;
 
     /* Font Features - not public API for now */
       // CSS naming

@@ -45,6 +45,7 @@ public abstract class PrismFontStrike<T extends PrismFontFile> implements FontSt
     private BaseTransform transform;
     private int aaMode;
     private boolean unhinted;
+    private int textLuminance;
     private FontStrikeDesc desc;
 
     protected PrismFontStrike(T fontResource,
@@ -56,6 +57,8 @@ public abstract class PrismFontStrike<T extends PrismFontFile> implements FontSt
         this.desc = desc;
         PrismFontFactory factory = PrismFontFactory.getFontFactory();
         boolean lcdEnabled = factory.isLCDTextSupported();
+        this.textLuminance = aaMode >> FontResource.AA_LUMINANCE_SHIFT;
+        aaMode &= FontResource.AA_MODE_MASK;
         this.unhinted = aaMode == FontResource.AA_GREYSCALE_UNHINTED;
         if (unhinted) {
             aaMode = FontResource.AA_GREYSCALE;
@@ -137,6 +140,11 @@ public abstract class PrismFontStrike<T extends PrismFontFile> implements FontSt
     @Override
     public boolean isUnhinted() {
         return unhinted;
+    }
+
+    @Override
+    public int getTextLuminance() {
+        return textLuminance;
     }
 
     @Override

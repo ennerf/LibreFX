@@ -26,6 +26,7 @@
 package com.sun.javafx.sg.prism;
 
 import com.sun.javafx.font.FontResource;
+import com.sun.javafx.font.PrismFontFactory;
 import com.sun.javafx.font.FontStrike;
 import com.sun.javafx.font.Metrics;
 import com.sun.javafx.font.PGFont;
@@ -123,6 +124,15 @@ public class NGText extends NGShape {
                                           region.getMaxX() + pad,
                                           region.getMaxY() + pad,
                                           region.getMaxZ());
+    }
+
+    private int textLuminance() {
+        if (!PrismFontFactory.isWindows || mode != Mode.FILL || !(fillPaint instanceof Color)) {
+            return 0;
+        }
+        Color color = (Color) fillPaint;
+        float intensity = 0.25f * color.getRed() + 0.5f * color.getGreen() + 0.25f * color.getBlue();
+        return Math.round(intensity * FontResource.AA_LUMINANCE_MAX);
     }
 
     private static boolean sameMode(FontStrike strike, int smoothingType) {
@@ -253,6 +263,11 @@ public class NGText extends NGShape {
 
         BaseTransform tx = g.getTransformNoClone();
         FontStrike strike = getStrike(tx);
+        int luminance = textLuminance();
+        if (luminance != 0 && strike.getAAMode() == FontResource.AA_GREYSCALE && !strike.drawAsShapes()) {
+            int mode = strike.isUnhinted() ? FontResource.AA_GREYSCALE_UNHINTED : FontResource.AA_GREYSCALE;
+            strike = font.getStrike(tx, mode | (luminance << FontResource.AA_LUMINANCE_SHIFT));
+        }
 
         if (strike.getAAMode() == FontResource.AA_LCD ||
                 (fillPaint != null && fillPaint.isProportional()) ||

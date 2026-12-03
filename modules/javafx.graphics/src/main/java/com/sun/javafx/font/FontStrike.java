@@ -54,6 +54,10 @@ public interface FontStrike {
         return false;
     }
 
+    public default int getTextLuminance() {
+        return 0;
+    }
+
     public default boolean isUnhinted() {
         return false;
     }

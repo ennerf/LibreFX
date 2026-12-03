@@ -38,6 +38,7 @@ public class CompositeStrike implements FontStrike {
     private float size;
     private int aaMode;
     private boolean unhinted;
+    private int textLuminance;
     BaseTransform transform;
     private FontStrike slot0Strike;
     private FontStrike[] strikeSlots;
@@ -77,6 +78,8 @@ public class CompositeStrike implements FontStrike {
             this.transform = graphicsTransform.copy();
         }
         this.desc = desc;
+        this.textLuminance = aaMode >> FontResource.AA_LUMINANCE_SHIFT;
+        aaMode &= FontResource.AA_MODE_MASK;
         this.unhinted = aaMode == FontResource.AA_GREYSCALE_UNHINTED;
         this.aaMode = unhinted ? FontResource.AA_GREYSCALE : aaMode;
         // CompositeStrikes do not directly hold any native resources
@@ -91,12 +94,18 @@ public class CompositeStrike implements FontStrike {
     }
 
     @Override
+    public int getTextLuminance() {
+        return textLuminance;
+    }
+
+    @Override
     public boolean hasSubpixelPositions() {
         return getStrikeSlot(0).hasSubpixelPositions();
     }
 
     private int getSlotAAMode() {
-        return unhinted ? FontResource.AA_GREYSCALE_UNHINTED : getAAMode();
+        int mode = unhinted ? FontResource.AA_GREYSCALE_UNHINTED : getAAMode();
+        return mode | (textLuminance << FontResource.AA_LUMINANCE_SHIFT);
     }
 
     @Override

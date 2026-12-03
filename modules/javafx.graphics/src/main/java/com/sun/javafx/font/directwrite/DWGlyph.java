@@ -191,9 +191,11 @@ public class DWGlyph implements Glyph {
 
         target.BeginDraw();
         target.SetTransform(transform);
-        target.Clear(WHITE);
+        float gray = lcd ? 0 : strike.getTextLuminance() / (float) FontResource.AA_LUMINANCE_MAX;
+        boolean onBlack = gray >= 0.5f;
+        target.Clear(onBlack ? BLACK : WHITE);
         D2D1_POINT_2F pt = new D2D1_POINT_2F(-glyphX, -glyphY);
-        ID2D1Brush brush = target.CreateSolidColorBrush(BLACK);
+        ID2D1Brush brush = target.CreateSolidColorBrush(gray == 0 ? BLACK : new D2D1_COLOR_F(gray, gray, gray, 1f));
         if (!lcd) {
             target.SetTextAntialiasMode(OS.D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         }
@@ -241,7 +243,9 @@ public class DWGlyph implements Glyph {
                     for (int y = 0; y < h; y++) {
                         int row = j;
                         for (int x = 0; x < w; x++) {
-                            result[i++] = (byte)(one - buffer[row]);
+                            int value = buffer[row] & 0xFF;
+                            float alpha = onBlack ? value / (gray * 255f) : (255 - value) / ((1 - gray) * 255f);
+                            result[i++] = (byte) Math.min(255, Math.round(alpha * 255f));
                             row += 4;
                         }
                         j += stride;
