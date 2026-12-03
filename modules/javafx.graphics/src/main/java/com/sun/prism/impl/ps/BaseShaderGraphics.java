@@ -2136,7 +2136,9 @@ public abstract class BaseShaderGraphics
             // the problem for scaled (etc) cases, but addresses a
             // common case.
             p2d.y = Math.round(p2d.y);
-            p2d.x = Math.round(p2d.x);
+            if (!strike.hasSubpixelPositions()) {
+                p2d.x = Math.round(p2d.x);
+            }
         }
         glyphCache.render(context, gl, p2d.x, p2d.y, selectStart, selectEnd,
                           selectColor, textColor, xform, clip);

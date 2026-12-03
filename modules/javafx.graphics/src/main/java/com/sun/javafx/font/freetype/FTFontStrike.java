@@ -108,9 +108,14 @@ class FTFontStrike extends PrismFontStrike<FTFontFile> {
     }
 
     @Override
+    public boolean hasSubpixelPositions() {
+        return SUBPIXEL && matrix == null && getAAMode() == FontResource.AA_GREYSCALE
+                && getSize() * scaleX < SUBPIXEL_SIZE_LIMIT;
+    }
+
+    @Override
     public int getQuantizedPosition(Point2D point) {
-        if (SUBPIXEL && matrix == null && getAAMode() == FontResource.AA_GREYSCALE
-                && getSize() * scaleX < SUBPIXEL_SIZE_LIMIT) {
+        if (hasSubpixelPositions()) {
             float x = point.x + 0.5f / SUBPIXEL_POSITIONS;
             float whole = (float) Math.floor(x);
             point.x = whole;

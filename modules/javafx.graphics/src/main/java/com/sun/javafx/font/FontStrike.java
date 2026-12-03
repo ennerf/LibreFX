@@ -50,6 +50,10 @@ public interface FontStrike {
     public void clearDesc(); // for cache management.
     public int getAAMode();
 
+    public default boolean hasSubpixelPositions() {
+        return false;
+    }
+
     /* These are all user space values */
     public float getCharAdvance(char ch);
     public Shape getOutline(GlyphList gl,

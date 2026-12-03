@@ -84,6 +84,11 @@ public class CompositeStrike implements FontStrike {
     }
 
     @Override
+    public boolean hasSubpixelPositions() {
+        return getStrikeSlot(0).hasSubpixelPositions();
+    }
+
+    @Override
     public int getAAMode() {
         PrismFontFactory factory = PrismFontFactory.getFontFactory();
         if (factory.isLCDTextSupported()) {
