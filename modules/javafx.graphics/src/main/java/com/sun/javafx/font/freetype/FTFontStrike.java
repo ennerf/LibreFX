@@ -40,6 +40,8 @@ class FTFontStrike extends PrismFontStrike<FTFontFile> {
     private static final boolean SUBPIXEL =
             (PrismFontFactory.getFontFactory().getSubPixelMode() & PrismFontFactory.SUB_PIXEL_ON) != 0;
     FT_Matrix matrix;
+    float scaleX = 1;
+    float scaleY = 1;
 
     protected FTFontStrike(FTFontFile fontResource, float size,
                               BaseTransform tx, int aaMode,
@@ -50,12 +52,17 @@ class FTFontStrike extends PrismFontStrike<FTFontFile> {
             drawShapes = size > maxDim;
         } else {
             BaseTransform tx2d = getTransform();
-            matrix = new FT_Matrix();
-            /* Fixed 16.16 to int */
-            matrix.xx = (int)( tx2d.getMxx() * 65536.0f);
-            matrix.yx = (int)(-tx2d.getMyx() * 65536.0f); /*Inverted coordinates system */
-            matrix.xy = (int)(-tx2d.getMxy() * 65536.0f); /*Inverted coordinates system */
-            matrix.yy = (int)( tx2d.getMyy() * 65536.0f);
+            if (tx2d.getMxy() == 0 && tx2d.getMyx() == 0 && tx2d.getMxx() > 0 && tx2d.getMyy() > 0) {
+                scaleX = (float) tx2d.getMxx();
+                scaleY = (float) tx2d.getMyy();
+            } else {
+                matrix = new FT_Matrix();
+                /* Fixed 16.16 to int */
+                matrix.xx = (int)( tx2d.getMxx() * 65536.0f);
+                matrix.yx = (int)(-tx2d.getMyx() * 65536.0f); /*Inverted coordinates system */
+                matrix.xy = (int)(-tx2d.getMxy() * 65536.0f); /*Inverted coordinates system */
+                matrix.yy = (int)( tx2d.getMyy() * 65536.0f);
+            }
 
             if (Math.abs(tx2d.getMxx() * size) > maxDim ||
                 Math.abs(tx2d.getMyx() * size) > maxDim ||

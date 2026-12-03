@@ -124,8 +124,7 @@ class FTFontFile extends PrismFontFile {
             glyph.bitmap = new FT_Bitmap();
             return;
         }
-        int size26dot6 = (int)(size * 64);
-        OSFreetype.FT_Set_Char_Size(face, 0, size26dot6, 72, 72);
+        OSFreetype.FT_Set_Char_Size(face, (int)(size * strike.scaleX * 64), (int)(size * strike.scaleY * 64), 72, 72);
 
         boolean lcd = strike.getAAMode() == FontResource.AA_LCD &&
                       FTFactory.LCD_SUPPORT;
@@ -205,7 +204,7 @@ class FTFontFile extends PrismFontFile {
         glyph.bitmap_top = glyphRec.bitmap_top;
         glyph.advanceX = glyphRec.advance_x / 64f;    /* Fixed 26.6*/
         glyph.advanceY = glyphRec.advance_y / 64f;
-        glyph.userAdvance = glyphRec.linearHoriAdvance / 65536.0f; /* Fixed 16.16 */
+        glyph.userAdvance = glyphRec.linearHoriAdvance / 65536.0f / strike.scaleX; /* Fixed 16.16 */
         glyph.lcd = lcd;
     }
 }
