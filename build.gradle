@@ -1905,6 +1905,9 @@ void addMavenPublication(Project project, List<String> projectDependencies) {
                         artifact project.tasks."modularPublicationJar$t.capital" {
                             archiveClassifier.set(IS_AARCH64 ? "${t.name}-aarch64" : "$t.name")
                         }
+                        artifact project.tasks."modularPublicationSourcesJar$t.capital" {
+                            archiveClassifier.set("sources")
+                        }
                     }
 
                     pom.withXml {
@@ -5637,7 +5640,15 @@ compileTargets { t ->
             from srcClassesDir
         }
 
+        def modularPublicationSourcesJarName = "${moduleName}-sources.jar"
+        def modularPublicationSourcesJarTask = project.task("modularPublicationSourcesJar${t.capital}", type: Jar) {
+            destinationDirectory = file("${dstModularJarDir}")
+            archiveFileName = modularPublicationSourcesJarName
+            from project.file("src/main/java")
+        }
+
         buildModulesTask.dependsOn(modularPublicationJarTask)
+        buildModulesTask.dependsOn(modularPublicationSourcesJarTask)
 
     }
     // ============================================================

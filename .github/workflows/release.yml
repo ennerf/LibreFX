@@ -275,14 +275,14 @@ jobs:
           test -f "${root}/javafx/${VERSION}/javafx-${VERSION}.pom"
           base=$(grep -E '^jfx\.release\.(major|minor|security|patch)\.version=' "${GITHUB_WORKSPACE}/jfx/build.properties" | cut -d= -f2 | paste -sd. | sed -E 's/(\.0)+$//')
           docs=$(mktemp -d)
-          printf 'LibreFX %s is based on OpenJFX %s and does not change its public API.\nAPI documentation: https://openjfx.io/javadoc/%s/\n' "${VERSION}" "${base}" "${VERSION%%.*}" > "${docs}/README.txt"
+          printf 'LibreFX %s is based on OpenJFX %s and adds to its public API.\nThe documentation of the additions is in the sources jar. OpenJFX API documentation: https://openjfx.io/javadoc/%s/\n' "${VERSION}" "${base}" "${VERSION%%.*}" > "${docs}/README.txt"
           for module in base graphics controls fxml swing; do
             dir="${root}/javafx-${module}/${VERSION}"
             for platform in linux linux-aarch64 mac mac-aarch64 win; do
               test -f "${dir}/javafx-${module}-${VERSION}-${platform}.jar" || { echo "::error::Missing ${dir}/javafx-${module}-${VERSION}-${platform}.jar"; exit 1; }
             done
             out="${PWD}/${dir}"
-            (cd "${GITHUB_WORKSPACE}/jfx/modules/javafx.${module}/src/main/java" && zip -qr "${out}/javafx-${module}-${VERSION}-sources.jar" .)
+            test -f "${dir}/javafx-${module}-${VERSION}-sources.jar" || { echo "::error::Missing ${dir}/javafx-${module}-${VERSION}-sources.jar"; exit 1; }
             (cd "${docs}" && zip -q "${out}/javafx-${module}-${VERSION}-javadoc.jar" README.txt)
           done
           find "${root}" -type f | sort
