@@ -732,8 +732,8 @@ final class SWGraphics implements ReadbackGraphics {
             int subPixel = strike.getQuantizedPosition(pt);
             final byte pixelData[] = g.getPixelData(subPixel);
             if (pixelData != null) {
-                final int intPosX = g.getOriginX() + (int)pt.x;
-                final int intPosY = g.getOriginY() + (int)pt.y;
+                final int intPosX = g.getOriginX() + Math.round(pt.x);
+                final int intPosY = g.getOriginY() + Math.round(pt.y);
                 if (g.isLCDGlyph()) {
                     this.pr.fillLCDAlphaMask(pixelData, intPosX, intPosY,
                             g.getWidth(), g.getHeight(),

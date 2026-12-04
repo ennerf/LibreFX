@@ -42,6 +42,7 @@ class FTFontStrike extends PrismFontStrike<FTFontFile> {
     private static final float SUBPIXEL_SIZE_LIMIT = 48;
     private static final boolean SUBPIXEL =
             (PrismFontFactory.getFontFactory().getSubPixelMode() & PrismFontFactory.SUB_PIXEL_ON) != 0;
+    private static final boolean LCD_SHADER_SHIFT = PrismFontFactory.hasShaderPipeline();
     FT_Matrix matrix;
     float scaleX = 1;
     float scaleY = 1;
@@ -110,7 +111,9 @@ class FTFontStrike extends PrismFontStrike<FTFontFile> {
 
     @Override
     public boolean hasSubpixelPositions() {
-        return SUBPIXEL && matrix == null && getAAMode() == FontResource.AA_GREYSCALE
+        int mode = getAAMode();
+        return SUBPIXEL && matrix == null
+                && (mode == FontResource.AA_GREYSCALE || (mode == FontResource.AA_LCD && !LCD_SHADER_SHIFT))
                 && getSize() * scaleX < SUBPIXEL_SIZE_LIMIT;
     }
 

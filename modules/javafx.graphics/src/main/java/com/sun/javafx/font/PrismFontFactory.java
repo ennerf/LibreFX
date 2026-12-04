@@ -1791,6 +1791,19 @@ public abstract class PrismFontFactory implements FontFactory {
         return isWindows ? GAMMA_RATIOS : NO_RATIOS;
     }
 
+    public static boolean hasShaderPipeline() {
+        com.sun.prism.GraphicsPipeline pipeline = com.sun.prism.GraphicsPipeline.getPipeline();
+        if (pipeline == null) {
+            return true;
+        }
+        for (com.sun.prism.GraphicsPipeline.ShaderType type : com.sun.prism.GraphicsPipeline.ShaderType.values()) {
+            if (pipeline.supportsShaderType(type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static float getLCDEnhancedContrast() {
         return isWindows ? CLEARTYPE_CONTRAST : 0;
     }
