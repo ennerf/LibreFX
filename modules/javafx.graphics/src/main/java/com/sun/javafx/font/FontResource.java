@@ -43,6 +43,7 @@ public interface FontResource {
     public static final int AA_MODE_MASK = 0xF;
     public static final int AA_LUMINANCE_SHIFT = 4;
     public static final int AA_LUMINANCE_MAX = 7;
+    public static final int AA_CHANNEL_BITS = 3;
 
     /* Font Features - not public API for now */
       // CSS naming

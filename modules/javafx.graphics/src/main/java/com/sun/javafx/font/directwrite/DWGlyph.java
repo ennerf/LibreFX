@@ -64,6 +64,7 @@ public class DWGlyph implements Glyph {
         this.drawShapes = drawShapes;
         int n = DWFontStrike.SUBPIXEL_POSITIONS;
         int size = DWFontStrike.SUBPIXEL_Y || strike.isUnhinted() ? n * n : n;
+        size = Math.max(size, 3 * DWFontStrike.LCD_POSITIONS);
         this.pixelData = new byte[size][];
         this.rects = new RECT[size];
 
@@ -152,6 +153,12 @@ public class DWGlyph implements Glyph {
             rect = runAnalysis.GetAlphaTextureBounds(textureType);
             if (rect != null && rect.right - rect.left != 0 && rect.bottom - rect.top != 0) {
                 buffer = runAnalysis.CreateAlphaTexture(textureType, rect);
+                if (buffer != null && !DWFontStrike.LCD_SHADER_SHIFT) {
+                    byte[][] correction = getLCDCorrection(strike.getTextLuminance());
+                    for (int i = 0; i < buffer.length; i++) {
+                        buffer[i] = correction[i % 3][buffer[i] & 0xFF];
+                    }
+                }
             } else {
                 /* In some cases IDWriteGlyphRunAnalysis is unable to produce
                  * LCD masks. But as long as the size can determined D2D can be
@@ -174,22 +181,45 @@ public class DWGlyph implements Glyph {
     private static final float[] GAMMA_RATIOS = PrismFontFactory.GAMMA_RATIOS;
     private static final byte[][] CORRECTIONS = new byte[FontResource.AA_LUMINANCE_MAX + 1][];
 
+    private static final byte[][][] LCD_CORRECTIONS = new byte[1 << (3 * FontResource.AA_CHANNEL_BITS)][][];
+
+    private static byte[] createCorrection(float f, float k) {
+        byte[] table = new byte[256];
+        float[] g = GAMMA_RATIOS;
+        for (int i = 0; i < 256; i++) {
+            float a = i / 255f;
+            a = a * (k + 1) / (a * k + 1);
+            a = a + a * (1 - a) * ((g[0] * f + g[1]) * a + (g[2] * f + g[3]));
+            table[i] = (byte) Math.max(0, Math.min(255, Math.round(a * 255)));
+        }
+        return table;
+    }
+
     private static byte[] getCorrection(int luminance) {
         byte[] table = CORRECTIONS[luminance];
         if (table == null) {
-            table = new byte[256];
             float f = luminance / (float) FontResource.AA_LUMINANCE_MAX;
-            float k = GRAYSCALE_CONTRAST * Math.max(0, Math.min(1, 3 - 4 * f));
-            float[] g = GAMMA_RATIOS;
-            for (int i = 0; i < 256; i++) {
-                float a = i / 255f;
-                a = a * (k + 1) / (a * k + 1);
-                a = a + a * (1 - a) * ((g[0] * f + g[1]) * a + (g[2] * f + g[3]));
-                table[i] = (byte) Math.max(0, Math.min(255, Math.round(a * 255)));
-            }
+            table = createCorrection(f, GRAYSCALE_CONTRAST * Math.max(0, Math.min(1, 3 - 4 * f)));
             CORRECTIONS[luminance] = table;
         }
         return table;
+    }
+
+    private static byte[][] getLCDCorrection(int channels) {
+        channels &= LCD_CORRECTIONS.length - 1;
+        byte[][] tables = LCD_CORRECTIONS[channels];
+        if (tables == null) {
+            int bits = FontResource.AA_CHANNEL_BITS;
+            int mask = (1 << bits) - 1;
+            float r = (channels & mask) / (float) mask;
+            float gr = ((channels >> bits) & mask) / (float) mask;
+            float b = ((channels >> (2 * bits)) & mask) / (float) mask;
+            float k = PrismFontFactory.getLCDEnhancedContrast()
+                    * Math.max(0, Math.min(1, 3 - 4 * (0.30f * r + 0.59f * gr + 0.11f * b)));
+            tables = new byte[][] {createCorrection(r, k), createCorrection(gr, k), createCorrection(b, k)};
+            LCD_CORRECTIONS[channels] = tables;
+        }
+        return tables;
     }
 
     private Shape outline;

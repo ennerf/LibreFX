@@ -655,7 +655,7 @@ final class SWGraphics implements ReadbackGraphics {
             bx = by = bw = bh = 0;
         }
 
-        final boolean drawAsMasks = tx.isTranslateOrIdentity() && (!strike.drawAsShapes());
+        final boolean drawAsMasks = !strike.drawAsShapes() && (tx.isTranslateOrIdentity() || isScaleOf(strike));
         final boolean doLCDText = drawAsMasks &&
                 (strike.getAAMode() == FontResource.AA_LCD) &&
                 getRenderTarget().isOpaque() &&
@@ -664,8 +664,20 @@ final class SWGraphics implements ReadbackGraphics {
                 tx.is2D();
         BaseTransform glyphTx = null;
 
+        FontStrike selectStrike = null;
         if (doLCDText) {
             this.pr.setLCDGammaCorrection(1f / PrismFontFactory.getLCDContrast());
+            if (PrismFontFactory.isWindows) {
+                final FontResource fr = strike.getFontResource();
+                final float origSize = strike.getSize();
+                final BaseTransform origTx = strike.getTransform();
+                strike = fr.getStrike(origSize, origTx, FontResource.AA_LCD
+                        | (lcdChannels((Color) this.paint) << FontResource.AA_LUMINANCE_SHIFT));
+                if (selectColor != null) {
+                    selectStrike = fr.getStrike(origSize, origTx, FontResource.AA_LCD
+                            | (lcdChannels(selectColor) << FontResource.AA_LUMINANCE_SHIFT));
+                }
+            }
         } else if (drawAsMasks) {
             final FontResource fr = strike.getFontResource();
             final float origSize = strike.getSize();
@@ -686,9 +698,25 @@ final class SWGraphics implements ReadbackGraphics {
                 final int offset = gl.getCharOffset(i);
                 final boolean selected = selectStart <= offset && offset < selectEnd;
                 swPaint.setPaintBeforeDraw(selected ? selectColor : this.paint, this.tx, bx, by, bw, bh);
-                this.drawGlyph(strike, gl, i, glyphTx, drawAsMasks, x, y);
+                this.drawGlyph(selected && selectStrike != null ? selectStrike : strike, gl, i, glyphTx,
+                               drawAsMasks, x, y);
             }
         }
+    }
+
+    private static int lcdChannels(Color color) {
+        int bits = FontResource.AA_CHANNEL_BITS;
+        int max = (1 << bits) - 1;
+        return Math.round(color.getRed() * max)
+                | (Math.round(color.getGreen() * max) << bits)
+                | (Math.round(color.getBlue() * max) << (2 * bits));
+    }
+
+    private boolean isScaleOf(FontStrike strike) {
+        BaseTransform strikeTx = strike.getTransform();
+        return tx.is2D() && tx.getMxy() == 0 && tx.getMyx() == 0 && tx.getMxx() > 0 && tx.getMyy() > 0
+                && strikeTx != null && strikeTx.getMxx() == tx.getMxx() && strikeTx.getMyy() == tx.getMyy()
+                && strikeTx.getMxy() == 0 && strikeTx.getMyx() == 0;
     }
 
     private void drawGlyph(FontStrike strike, GlyphList gl, int idx, BaseTransform glyphTx,
@@ -699,8 +727,8 @@ final class SWGraphics implements ReadbackGraphics {
             return;
         }
         if (drawAsMasks) {
-            final Point2D pt = new Point2D((float)(x + tx.getMxt() + gl.getPosX(idx)),
-                                           (float)(y + tx.getMyt() + gl.getPosY(idx)));
+            final Point2D pt = new Point2D((float)(tx.getMxx() * (x + gl.getPosX(idx)) + tx.getMxt()),
+                                           (float)(tx.getMyy() * (y + gl.getPosY(idx)) + tx.getMyt()));
             int subPixel = strike.getQuantizedPosition(pt);
             final byte pixelData[] = g.getPixelData(subPixel);
             if (pixelData != null) {

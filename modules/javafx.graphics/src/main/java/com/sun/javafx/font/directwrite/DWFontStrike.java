@@ -35,6 +35,7 @@ import com.sun.javafx.geom.Path2D;
 import com.sun.javafx.geom.Point2D;
 import com.sun.javafx.geom.RectBounds;
 import com.sun.javafx.geom.transform.BaseTransform;
+import com.sun.prism.GraphicsPipeline;
 
 class DWFontStrike extends PrismFontStrike<DWFontFile> {
     DWRITE_MATRIX matrix;
@@ -43,11 +44,18 @@ class DWFontStrike extends PrismFontStrike<DWFontFile> {
     static final boolean SUBPIXEL_NATIVE;
     static final int SUBPIXEL_POSITIONS = 4;
     static final int LCD_POSITIONS = 2;
+    static final boolean LCD_SHADER_SHIFT;
     static {
         int mode = PrismFontFactory.getFontFactory().getSubPixelMode();
         SUBPIXEL_ON = (mode & PrismFontFactory.SUB_PIXEL_ON) != 0;
         SUBPIXEL_Y = (mode & PrismFontFactory.SUB_PIXEL_Y) != 0;
         SUBPIXEL_NATIVE = (mode & PrismFontFactory.SUB_PIXEL_NATIVE) != 0;
+        GraphicsPipeline pipeline = GraphicsPipeline.getPipeline();
+        boolean shaders = pipeline == null;
+        for (GraphicsPipeline.ShaderType type : GraphicsPipeline.ShaderType.values()) {
+            shaders |= pipeline != null && pipeline.supportsShaderType(type);
+        }
+        LCD_SHADER_SHIFT = shaders;
     }
 
     DWFontStrike(DWFontFile fontResource, float size, BaseTransform tx,
@@ -103,10 +111,17 @@ class DWFontStrike extends PrismFontStrike<DWFontFile> {
         }
         if (SUBPIXEL_ON && getAAMode() == FontResource.AA_LCD
                 && (matrix == null || (matrix.m12 == 0 && matrix.m21 == 0))) {
+            point.y = Math.round(point.y);
+            if (!LCD_SHADER_SHIFT) {
+                int n = 3 * LCD_POSITIONS;
+                float x = point.x + 0.5f / n;
+                float whole = (float) Math.floor(x);
+                point.x = whole;
+                return (int) ((x - whole) * n);
+            }
             float x = point.x * 3 + 0.5f / LCD_POSITIONS;
             float whole = (float) Math.floor(x);
             point.x = whole / 3;
-            point.y = Math.round(point.y);
             return (int) ((x - whole) * LCD_POSITIONS);
         }
         return super.getQuantizedPosition(point);
