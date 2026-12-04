@@ -851,7 +851,53 @@ public class PrismTextLayout implements TextLayout {
         return false;
     }
 
-    private record WordKey(FontResource resource, float size, int features, String text, boolean lookahead) {}
+    private static final class WordKey {
+        private final FontResource resource;
+        private final float size;
+        private final int features;
+        private final char[] chars;
+        private final int start;
+        private final int length;
+        private final boolean lookahead;
+        private final int hash;
+
+        WordKey(FontResource resource, float size, int features, char[] chars, int start, int length,
+                boolean lookahead) {
+            this.resource = resource;
+            this.size = size;
+            this.features = features;
+            this.chars = chars;
+            this.start = start;
+            this.length = length;
+            this.lookahead = lookahead;
+            int h = resource.hashCode();
+            h = 31 * h + Float.floatToIntBits(size);
+            h = 31 * h + features;
+            for (int i = start; i < start + length; i++) {
+                h = 31 * h + chars[i];
+            }
+            this.hash = 31 * h + (lookahead ? 1 : 0);
+        }
+
+        WordKey copy() {
+            return new WordKey(resource, size, features, Arrays.copyOfRange(chars, start, start + length), 0, length,
+                               lookahead);
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            return obj instanceof WordKey other && hash == other.hash
+                    && (resource == other.resource || resource.equals(other.resource))
+                    && size == other.size && features == other.features && lookahead == other.lookahead
+                    && length == other.length
+                    && Arrays.equals(chars, start, start + length, other.chars, other.start, other.start + length);
+        }
+    }
 
     private record Word(int count, int[] glyphs, float[] positions, int[] indices) {}
 
@@ -872,7 +918,7 @@ public class PrismTextLayout implements TextLayout {
         int shapedLength = lookahead ? length + 1 : length;
         WordKey key = shapedLength > WORD_LENGTH_LIMIT ? null
                 : new WordKey(font.getFontResource(), font.getSize(), font.getFeatures(),
-                        new String(chars, start, shapedLength), lookahead);
+                        chars, start, shapedLength, lookahead);
         Word word = key == null ? null : WORDS.get(key);
         if (word == null) {
             TextRun shaped = new TextRun(start, shapedLength, run.getLevel(), true, run.getScript(),
@@ -902,7 +948,7 @@ public class PrismTextLayout implements TextLayout {
             word = new Word(count, Arrays.copyOf(shaped.gids, count),
                     Arrays.copyOf(shaped.positions, (count + 1) << 1), indices);
             if (key != null) {
-                WORDS.put(key, word);
+                WORDS.put(key.copy(), word);
             }
         }
         return word;

@@ -383,6 +383,7 @@ public class TextRun implements GlyphList {
         this.gids = glyphs;
         this.positions = pos;
         this.charIndices = indices;
+        this.ordered = 0;
     }
 
     public void shape(int count, int[] glyphs, float[] pos) {
@@ -518,6 +519,7 @@ public class TextRun implements GlyphList {
                 newPos[(i << 1) + 1] = positions[((splitGlyph + i) << 1) + 1];
             }
             newRun.shape(newCount, newGlyphs, newPos, newIndices);
+            newRun.ordered = 1;
             gids = Arrays.copyOf(gids, splitGlyph);
             charIndices = Arrays.copyOf(charIndices, splitGlyph);
             positions = Arrays.copyOf(positions, (splitGlyph + 1) << 1);
@@ -534,20 +536,32 @@ public class TextRun implements GlyphList {
                 || positions == null || (flags & FLAGS_COMPACT) != 0) {
             return -1;
         }
-        int glyph = 0;
-        while (glyph < glyphCount && charIndices[glyph] < offset) {
-            glyph++;
-        }
-        if (glyph == 0 || glyph == glyphCount) {
-            return -1;
-        }
-        for (int i = glyph; i < glyphCount; i++) {
-            if (charIndices[i] < offset) {
-                return -1;
+        if (ordered == 0) {
+            ordered = 1;
+            for (int i = 1; i < glyphCount; i++) {
+                if (charIndices[i] < charIndices[i - 1]) {
+                    ordered = 2;
+                    break;
+                }
             }
         }
-        return glyph;
+        if (ordered != 1) {
+            return -1;
+        }
+        int low = 0;
+        int high = glyphCount;
+        while (low < high) {
+            int mid = (low + high) >>> 1;
+            if (charIndices[mid] < offset) {
+                low = mid + 1;
+            } else {
+                high = mid;
+            }
+        }
+        return low == 0 || low == glyphCount ? -1 : low;
     }
+
+    private byte ordered;
 
     public void merge(TextRun run) {
         /* This method can only be used for already shaped runs in simple layout */

@@ -63,8 +63,6 @@ import static com.sun.javafx.scene.text.TextLayout.FLAGS_HAS_COMPLEX;
 import static com.sun.javafx.scene.text.TextLayout.FLAGS_HAS_EMBEDDED;
 import static com.sun.javafx.scene.text.TextLayout.FLAGS_HAS_TABS;
 import static com.sun.javafx.scene.text.TextLayout.FLAGS_RTL_BASE;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.text.Bidi;
 import com.sun.javafx.font.FontResource;
 import com.sun.javafx.font.FontStrike;
@@ -95,23 +93,6 @@ public abstract class GlyphLayout {
     public static final int LAYOUT_NO_LIMIT_CONTEXT = 1 << 3;
 
     public static final int HINTING = 1 << 4;
-
-    /**
-     * Android versions that still run a dalvik based on JDK 6 (API level 18 and
-     * before) don't have the method Character.isIdeographic.
-     * On devices with a JVM that does not have Character.isIdeographic, there will
-     * be non-optimal line breaking for CJKV.
-     * The reflection-based approach should be removed in a later version,
-     * when the Android base version moves to API level 19.
-     */
-    private static Method isIdeographicMethod = null;
-    static {
-        try {
-            isIdeographicMethod = Character.class.getMethod("isIdeographic", int.class);
-        } catch (NoSuchMethodException | SecurityException e) {
-            isIdeographicMethod = null;
-        }
-    }
 
     protected TextRun addTextRun(PrismTextLayout layout, char[] chars,
                                  int start, int length,
@@ -387,13 +368,6 @@ public abstract class GlyphLayout {
     public abstract void dispose();
 
     private static boolean isIdeographic(int codePoint) {
-        if (isIdeographicMethod != null) {
-            try {
-                return (boolean) isIdeographicMethod.invoke(null, codePoint);
-            } catch (IllegalAccessException | InvocationTargetException ex) {
-                return false;
-            }
-        }
-        return false;
+        return Character.isIdeographic(codePoint);
     }
 }

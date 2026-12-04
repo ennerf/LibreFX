@@ -35,8 +35,24 @@ public class ScriptMapper {
 
     private static int cache;
 
+    private static final class Fast {
+        static final byte[] TABLE = new byte[0x250];
+        static {
+            for (int i = 0; i < TABLE.length; i++) {
+                TABLE[i] = (byte) findScript(i);
+            }
+        }
+    }
+
+    public static int getScript(int codePoint) {
+        if (codePoint >= 0 && codePoint < Fast.TABLE.length) {
+            return Fast.TABLE[codePoint] & 0xFF;
+        }
+        return findScript(codePoint);
+    }
+
     // Must be synchronized because of 'cache' variable
-    public static synchronized int getScript(int codePoint) {
+    private static synchronized int findScript(int codePoint) {
         // optimize for runs of characters in the same script
         // ie if this code is called for each char, its somewhat likely
         // that there will be runs from a single range.
