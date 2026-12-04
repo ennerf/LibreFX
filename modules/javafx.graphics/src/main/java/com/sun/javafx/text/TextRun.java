@@ -192,7 +192,7 @@ public class TextRun implements GlyphList {
                 }
                 return width;
             }
-            return positions[glyphCount<<1];
+            return positions[(base + glyphCount) << 1] - xBase;
         }
         return 0; //line break
     }
@@ -274,7 +274,7 @@ public class TextRun implements GlyphList {
                 }
             } else {
                 while (gi < glyphCount) {
-                    if (positions[(gi + 1) << 1] > width) {
+                    if (positions[(base + gi + 1) << 1] - xBase > width) {
                         return getCharOffset(gi);
                     }
                     gi++;
@@ -289,9 +289,9 @@ public class TextRun implements GlyphList {
              * should only be used when the run has contextual shaping.
              */
             /* No need to check for compact as bidi disables the simple case */
-            float runWidth = positions[glyphCount<<1];
+            float runWidth = positions[(base + glyphCount) << 1];
             for (int gi = 0; gi < glyphCount; gi++) {
-                if ((runWidth - positions[gi<<1]) <= width) {
+                if ((runWidth - positions[(base + gi) << 1]) <= width) {
                     return getCharOffset(gi);
                 }
             }
@@ -308,7 +308,7 @@ public class TextRun implements GlyphList {
             if ((flags & FLAGS_COMPACT) != 0) {
                 return gids[start + glyphIndex];
             }
-            return gids[glyphIndex];
+            return gids[base + glyphIndex];
         }
         //tab and line break
         return CharToGlyphMapper.INVISIBLE_GLYPH_ID;
@@ -344,7 +344,7 @@ public class TextRun implements GlyphList {
                 }
                 return x;
             }
-            return positions[glyphIndex<<1];
+            return positions[(base + glyphIndex) << 1] - xBase;
         }
         return glyphIndex == 0 ? 0 : getWidth();
     }
@@ -352,7 +352,7 @@ public class TextRun implements GlyphList {
     @Override public float getPosY(int glyphIndex) {
         if ((flags & FLAGS_COMPACT) != 0) return 0;
         if (0 <= glyphIndex && glyphIndex <= glyphCount) {
-            return positions[(glyphIndex<<1) + 1];
+            return positions[((base + glyphIndex) << 1) + 1];
         }
         return 0;
     }
@@ -374,7 +374,7 @@ public class TextRun implements GlyphList {
         if ((flags & FLAGS_COMPACT) != 0) {
             return positions[start + glyphIndex];
         } else {
-            return positions[(glyphIndex + 1) << 1] - positions[glyphIndex << 1];
+            return positions[(base + glyphIndex + 1) << 1] - positions[(base + glyphIndex) << 1];
         }
     }
 
@@ -384,6 +384,10 @@ public class TextRun implements GlyphList {
         this.positions = pos;
         this.charIndices = indices;
         this.ordered = 0;
+        this.base = 0;
+        this.charBase = 0;
+        this.xBase = 0;
+        this.shared = false;
     }
 
     public void shape(int count, int[] glyphs, float[] pos) {
@@ -391,6 +395,10 @@ public class TextRun implements GlyphList {
         this.gids = glyphs;
         this.positions = pos;
         this.charIndices = null;
+        this.base = 0;
+        this.charBase = 0;
+        this.xBase = 0;
+        this.shared = false;
         this.flags |= FLAGS_COMPACT;
     }
 
@@ -456,6 +464,10 @@ public class TextRun implements GlyphList {
         positions = null;
         charIndices = null;
         gids = null;
+        base = 0;
+        charBase = 0;
+        xBase = 0;
+        shared = false;
         width = -1;
         ascent = descent = leading = 0;
         glyphCount = 0;
@@ -494,6 +506,7 @@ public class TextRun implements GlyphList {
                     }
                 }
             } else {
+                own();
                 int[] newGlyphs = new int[newLength];
                 float[] newPos = new float[(newLength + 1) << 1];
                 System.arraycopy(gids, offset, newGlyphs, 0, newLength);
@@ -506,23 +519,13 @@ public class TextRun implements GlyphList {
             }
             /* ignore glyphData array as it is only used for complex text */
         } else if (splitGlyph != -1) {
-            int newCount = glyphCount - splitGlyph;
-            int[] newGlyphs = Arrays.copyOfRange(gids, splitGlyph, glyphCount);
-            int[] newIndices = new int[newCount];
-            float[] newPos = new float[(newCount + 1) << 1];
-            float x = positions[splitGlyph << 1];
-            for (int i = 0; i < newCount; i++) {
-                newIndices[i] = charIndices[splitGlyph + i] - offset;
-            }
-            for (int i = 0; i <= newCount; i++) {
-                newPos[i << 1] = positions[(splitGlyph + i) << 1] - x;
-                newPos[(i << 1) + 1] = positions[((splitGlyph + i) << 1) + 1];
-            }
-            newRun.shape(newCount, newGlyphs, newPos, newIndices);
+            newRun.shape(glyphCount - splitGlyph, gids, positions, charIndices);
             newRun.ordered = 1;
-            gids = Arrays.copyOf(gids, splitGlyph);
-            charIndices = Arrays.copyOf(charIndices, splitGlyph);
-            positions = Arrays.copyOf(positions, (splitGlyph + 1) << 1);
+            newRun.base = base + splitGlyph;
+            newRun.charBase = charBase + offset;
+            newRun.xBase = positions[(base + splitGlyph) << 1];
+            newRun.shared = true;
+            shared = true;
             glyphCount = splitGlyph;
             width = -1;
         } else {
@@ -539,7 +542,7 @@ public class TextRun implements GlyphList {
         if (ordered == 0) {
             ordered = 1;
             for (int i = 1; i < glyphCount; i++) {
-                if (charIndices[i] < charIndices[i - 1]) {
+                if (charIndices[base + i] < charIndices[base + i - 1]) {
                     ordered = 2;
                     break;
                 }
@@ -552,7 +555,7 @@ public class TextRun implements GlyphList {
         int high = glyphCount;
         while (low < high) {
             int mid = (low + high) >>> 1;
-            if (charIndices[mid] < offset) {
+            if (charIndices[base + mid] - charBase < offset) {
                 low = mid + 1;
             } else {
                 high = mid;
@@ -562,6 +565,35 @@ public class TextRun implements GlyphList {
     }
 
     private byte ordered;
+    private int base;
+    private int charBase;
+    private float xBase;
+    private boolean shared;
+
+    private void own() {
+        if (!shared || positions == null || (flags & FLAGS_COMPACT) != 0) {
+            return;
+        }
+        int[] newGlyphs = Arrays.copyOfRange(gids, base, base + glyphCount);
+        float[] newPos = new float[(glyphCount + 1) << 1];
+        for (int i = 0; i <= glyphCount; i++) {
+            newPos[i << 1] = positions[(base + i) << 1] - xBase;
+            newPos[(i << 1) + 1] = positions[((base + i) << 1) + 1];
+        }
+        if (charIndices != null) {
+            int[] newIndices = new int[glyphCount];
+            for (int i = 0; i < glyphCount; i++) {
+                newIndices[i] = charIndices[base + i] - charBase;
+            }
+            charIndices = newIndices;
+        }
+        gids = newGlyphs;
+        positions = newPos;
+        base = 0;
+        charBase = 0;
+        xBase = 0;
+        shared = false;
+    }
 
     public void merge(TextRun run) {
         /* This method can only be used for already shaped runs in simple layout */
@@ -593,6 +625,7 @@ public class TextRun implements GlyphList {
     public void justify(int offset, float width) {
         /* Not need to check for compact as justify disables the simple case */
         if (positions != null) {
+            own();
             int glyphIndex = getGlyphIndex(offset);
             if (glyphIndex != -1) {
                 for (int i = glyphIndex + 1; i <= glyphCount; i++) {
@@ -610,8 +643,8 @@ public class TextRun implements GlyphList {
 
     public int getGlyphIndex(int charOffset) {
         if (charIndices == null) return charOffset;
-        for (int i = 0; i < charIndices.length && i < glyphCount; i++) {
-            if (charIndices[i] == charOffset) {
+        for (int i = 0; base + i < charIndices.length && i < glyphCount; i++) {
+            if (charIndices[base + i] - charBase == charOffset) {
                 return i;
             }
         }
@@ -629,7 +662,7 @@ public class TextRun implements GlyphList {
     }
 
     @Override public int getCharOffset(int glyphIndex) {
-        return charIndices == null ? glyphIndex : charIndices[glyphIndex];
+        return charIndices == null ? glyphIndex : charIndices[base + glyphIndex] - charBase;
     }
 
     @Override public String toString() {
