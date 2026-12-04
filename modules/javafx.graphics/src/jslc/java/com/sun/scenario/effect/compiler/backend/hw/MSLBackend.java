@@ -135,6 +135,8 @@ public class MSLBackend extends SLBackend {
         entry("gradParams",               "uniforms.gradParams"),
         entry("idim",                     "uniforms.idim"),
         entry("gamma",                    "uniforms.gamma"),
+        entry("lcdRatios",                "uniforms.lcdRatios"),
+        entry("lcdContrast",              "uniforms.lcdContrast"),
         entry("xParams",                  "uniforms.xParams"),
         entry("yParams",                  "uniforms.yParams"),
         entry("lumaAlphaScale",           "uniforms.lumaAlphaScale"),
