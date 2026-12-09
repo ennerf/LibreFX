@@ -17,6 +17,13 @@ LibreFX is a distribution of OpenJFX 27 with changes that OpenJFX does not have,
 
 Against a native reference, the mean difference per pixel is 10 to 14 (out of 255) with OpenJFX and under 0.6 with LibreFX, on Linux and Windows. Layout of text that was already seen is as fast as in OpenJFX. A line with a word that was never seen before costs about twice as much, because of the native shaping.
 
+<details>
+<summary>Comparison on Linux: Montserrat at 12, 13 and 14 px, zoomed 3 times</summary>
+
+![The same text drawn by OpenJFX 27.0.1, LibreFX 27.3 and GTK 4](.github/readme/text-linux.png)
+
+</details>
+
 ### Linux
 
 - On Wayland with GTK 4.14 or newer, LibreFX uses the GTK 4 glass from [jfx-wayland](https://github.com/tsayao/jfx-wayland) by Thiago Sayão, with Vulkan, OpenGL and ES2 EGL pipelines. On X11, or with an older GTK 4, it uses the GTK 3 glass.
