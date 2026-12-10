@@ -26,22 +26,31 @@
 package test.com.sun.prism.impl.ps;
 
 import com.sun.glass.ui.Screen;
+import com.sun.javafx.geom.RectBounds;
 import com.sun.javafx.geom.Rectangle;
 import com.sun.javafx.geom.transform.BaseTransform;
 import com.sun.javafx.sg.prism.NGCamera;
 import com.sun.prism.CompositeMode;
 import com.sun.prism.Graphics;
+import com.sun.prism.PixelFormat;
 import com.sun.prism.RTTexture;
 import com.sun.prism.RenderTarget;
 import com.sun.prism.Texture;
 import com.sun.prism.impl.ps.BaseShaderContext;
+import com.sun.prism.impl.shape.MaskData;
 import com.sun.prism.impl.ps.BaseShaderGraphics;
 import com.sun.prism.paint.Color;
 import com.sun.prism.ps.Shader;
+import com.sun.prism.ps.ShaderFactory;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 public class BaseShaderContextTest {
 
@@ -94,16 +103,118 @@ public class BaseShaderContextTest {
         assertEquals(2, context.clipUpdates);
     }
 
+    @Test
+    public void testMaskAfterFlushGoesToAnotherTexture() {
+        Texture first = drawMask();
+        context.flushVertexBuffer();
+        Texture second = drawMask();
+        assertNotSame(first, second);
+        assertEquals(2, context.maskTextures.size());
+    }
+
+    @Test
+    public void testMaskBeforeFlushStaysInSameTexture() {
+        Texture first = drawMask();
+        Texture second = drawMask();
+        assertSame(first, second);
+    }
+
+    @Test
+    public void testMaskTexturesAreReusedAfterRestart() {
+        Texture atlas = drawMask();
+        context.flushVertexBuffer();
+        Texture slot = drawMask();
+        context.flushVertexBuffer();
+        context.restartMaskTextures();
+        assertSame(atlas, drawMask());
+        context.flushVertexBuffer();
+        assertSame(slot, drawMask());
+        assertEquals(2, context.maskTextures.size());
+    }
+
+    @Test
+    public void testFlushAfterValidationRebindsNextMaskTexture() {
+        context.validateClearOp(graphics);
+        drawMask();
+        MaskData mask = createMask();
+        Texture validated = context.validateMaskTexture(mask, false);
+        context.bindTexture(1, validated);
+        context.flushVertexBuffer();
+        context.updateMaskTexture(mask, new RectBounds(), false);
+        Texture bound = context.getState().getLastTextures()[1];
+        assertNotSame(validated, bound);
+        assertSame(context.maskTextures.get(1), bound);
+        validated.unlock();
+    }
+
+    private Texture drawMask() {
+        MaskData mask = createMask();
+        Texture tex = context.validateMaskTexture(mask, false);
+        context.updateMaskTexture(mask, new RectBounds(), false);
+        context.getVertexBuffer().addQuad(0, 0, 10, 10);
+        tex.unlock();
+        return tex;
+    }
+
+    private static MaskData createMask() {
+        return MaskData.create(new byte[100], 0, 0, 10, 10);
+    }
+
+    private static Texture createTexture(int width, int height) {
+        return (Texture) Proxy.newProxyInstance(Texture.class.getClassLoader(), new Class<?>[] { Texture.class },
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getContentWidth", "getPhysicalWidth" -> width;
+                    case "getContentHeight", "getPhysicalHeight" -> height;
+                    case "getPixelFormat" -> PixelFormat.BYTE_ALPHA;
+                    case "isSurfaceLost" -> false;
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    default -> null;
+                });
+    }
+
     private static class StubContext extends BaseShaderContext {
         private final State state = new State();
+        private final List<Texture> maskTextures;
         private int clipUpdates;
 
         StubContext() {
-            super(null, null, 16);
+            this(new ArrayList<>());
+        }
+
+        private StubContext(List<Texture> maskTextures) {
+            super(null, createFactory(maskTextures), 16);
+            this.maskTextures = maskTextures;
+        }
+
+        private static ShaderFactory createFactory(List<Texture> maskTextures) {
+            return (ShaderFactory) Proxy.newProxyInstance(ShaderFactory.class.getClassLoader(),
+                    new Class<?>[] { ShaderFactory.class },
+                    (proxy, method, args) -> {
+                        if (method.getName().equals("createMaskTexture")) {
+                            Texture tex = createTexture((Integer) args[0], (Integer) args[1]);
+                            maskTextures.add(tex);
+                            return tex;
+                        }
+                        return null;
+                    });
         }
 
         void resetLastClip() {
             resetLastClip(state);
+        }
+
+        State getState() {
+            return state;
+        }
+
+        void bindTexture(int texUnit, Texture tex) {
+            setTexture(texUnit, tex);
+        }
+
+        @Override
+        protected boolean rotatesMaskTextures() {
+            return true;
         }
 
         @Override

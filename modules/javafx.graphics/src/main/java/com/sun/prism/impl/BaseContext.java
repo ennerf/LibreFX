@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2009, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2009, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -26,6 +26,7 @@
 package com.sun.prism.impl;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
@@ -64,6 +65,11 @@ public abstract class BaseContext {
     private int nextMaskRow;
     private int curMaskCol;
     private int highMaskCol;
+    // mask textures that rotatesMaskTextures() moves through, [0] is the atlas
+    private Texture[] maskSlots;
+    private int maskSlot;
+    private boolean maskUploaded;
+    private boolean maskFrameStart;
     private Texture paintTex;
     private int[] paintPixels;
     private ByteBuffer paintBuffer;
@@ -122,6 +128,7 @@ public abstract class BaseContext {
                                        maskTex.getContentWidth(), true);
             maskTex.unlock();
             curMaskRow = curMaskCol = nextMaskRow = highMaskCol = 0;
+            maskUploaded = true;
         }
     }
 
@@ -218,6 +225,20 @@ public abstract class BaseContext {
         return glyphCache;
     }
 
+    /** Whether masks move to another texture once a flush uploaded the current one */
+    protected boolean rotatesMaskTextures() {
+        return false;
+    }
+
+    /** Lets the next masks start at the atlas again, called once the draws of a frame were submitted */
+    public void restartMaskTextures() {
+        maskFrameStart = true;
+    }
+
+    /** Binds newTex to every texture unit that oldTex is bound to */
+    protected void rebindTexture(Texture oldTex, Texture newTex) {
+    }
+
     public Texture validateMaskTexture(MaskData maskData, boolean canScale) {
         if (checkDisposed()) return null;
 
@@ -225,6 +246,28 @@ public abstract class BaseContext {
         int needW = maskData.getWidth() + pad + pad;
         int needH = maskData.getHeight() + pad + pad;
         int texW = 0, texH = 0;
+
+        if (maskTex != null && rotatesMaskTextures()) {
+            boolean fits;
+            if (maskSlot != 0 && maskTex.isSurfaceLost()) {
+                maskSlots[maskSlot] = null;
+                curMaskRow = curMaskCol = nextMaskRow = highMaskCol = 0;
+                fits = false;
+            } else {
+                int w = maskTex.getContentWidth();
+                int h = maskTex.getContentHeight();
+                int row = curMaskCol + needW > w ? nextMaskRow : curMaskRow;
+                fits = needW <= w && row + needH <= h;
+                if (!fits) {
+                    flushVertexBuffer();
+                }
+            }
+            if (curMaskRow == 0 && curMaskCol == 0 && (maskUploaded || maskFrameStart || !fits)) {
+                maskSlot = nextMaskSlot(needW, needH);
+                maskTex = maskSlots[maskSlot];
+                maskUploaded = false;
+            }
+        }
 
         if (maskTex != null) {
             maskTex.lock();
@@ -237,6 +280,16 @@ public abstract class BaseContext {
         }
 
         if (maskTex == null || texW < needW || texH < needH) {
+            if (maskSlot != 0) {
+                // the new atlas also replaces the current slot
+                maskSlots[maskSlot] = null;
+                maskSlot = 0;
+                if (maskTex != null) {
+                    flushVertexBuffer();
+                    maskTex.dispose();
+                }
+                maskTex = maskSlots[0];
+            }
             if (maskTex != null) {
                 flushVertexBuffer();
                 maskTex.dispose();
@@ -259,9 +312,74 @@ public abstract class BaseContext {
                 clearBuffer = ByteBuffer.allocate(newTexW);
             }
             curMaskRow = curMaskCol = nextMaskRow = highMaskCol = 0;
+            if (maskSlots != null) {
+                maskSlots[0] = maskTex;
+            }
         }
 
         return maskTex;
+    }
+
+    /** The slot for a batch whose first mask needs needW x needH: the next one, or the atlas at a frame start and for large masks */
+    private int nextMaskSlot(int needW, int needH) {
+        if (maskSlots == null) {
+            maskSlots = new Texture[8];
+            maskSlots[0] = maskTex;
+        }
+        int dim = getMaskSlotSize(needW, needH);
+        if (maskFrameStart || dim == 0) {
+            maskFrameStart = false;
+            return 0;
+        }
+        int next = maskSlot + 1;
+        if (next == maskSlots.length) {
+            maskSlots = Arrays.copyOf(maskSlots, 2 * maskSlots.length);
+        }
+
+        Texture tex = maskSlots[next];
+        if (tex != null && (tex.isSurfaceLost() || tex.getContentWidth() < dim || tex.getContentHeight() < dim)) {
+            if (!tex.isSurfaceLost()) {
+                tex.dispose();
+            }
+            maskSlots[next] = tex = null;
+        }
+        if (tex == null) {
+            tex = getResourceFactory().createMaskTexture(dim, dim, WrapMode.CLAMP_NOT_NEEDED);
+            if (tex == null) {
+                return 0;
+            }
+            // locked by the caller like the atlas
+            tex.unlock();
+            maskSlots[next] = tex;
+        }
+        return next;
+    }
+
+    private static int getMaskSlotSize(int needW, int needH) {
+        int size = Math.max(needW, needH);
+        for (int dim = 256; dim <= MIN_MASK_DIM; dim *= 2) {
+            if (size <= dim) {
+                return dim;
+            }
+        }
+        return 0;
+    }
+
+    /** Moves to the next slot after a flush between validateMaskTexture() and updateMaskTexture() */
+    private void switchBoundMaskTexture(int needW, int needH) {
+        maskUploaded = false;
+        int slot = nextMaskSlot(needW, needH);
+        Texture tex = maskSlots[slot];
+        if (slot == maskSlot || tex == null || tex.isSurfaceLost()
+                || tex.getContentWidth() < needW || tex.getContentHeight() < needH) {
+            return;
+        }
+        Texture oldTex = maskTex;
+        maskSlot = slot;
+        maskTex = tex;
+        tex.lock();
+        rebindTexture(oldTex, tex);
+        tex.unlock();
     }
 
     public void updateMaskTexture(MaskData maskData, RectBounds maskBounds, boolean canScale) {
@@ -271,11 +389,15 @@ public abstract class BaseContext {
         maskTex.assertLocked();
         int maskW = maskData.getWidth();
         int maskH = maskData.getHeight();
-        int texW = maskTex.getContentWidth();
-        int texH = maskTex.getContentHeight();
         int pad = canScale ? 1 : 0;
         int needW = maskW + pad + pad;
         int needH = maskH + pad + pad;
+        if (rotatesMaskTextures() && (maskUploaded || maskFrameStart)
+                && curMaskRow == 0 && curMaskCol == 0) {
+            switchBoundMaskTexture(needW, needH);
+        }
+        int texW = maskTex.getContentWidth();
+        int texH = maskTex.getContentHeight();
         if (curMaskCol + needW > texW) {
             curMaskCol = 0;
             curMaskRow = nextMaskRow;
@@ -609,6 +731,17 @@ public abstract class BaseContext {
      * if needed. They must call super.dispose().
      */
     public void dispose() {
+        if (maskSlots != null) {
+            for (int i = 1; i < maskSlots.length; i++) {
+                if (maskSlots[i] != null) {
+                    maskSlots[i].dispose();
+                }
+            }
+            maskTex = maskSlots[0];
+            maskSlots = null;
+            maskSlot = 0;
+        }
+
         clearGlyphCaches();
         GlyphCache.disposeForContext(this);
 

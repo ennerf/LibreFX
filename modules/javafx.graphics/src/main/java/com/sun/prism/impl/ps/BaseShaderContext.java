@@ -736,6 +736,15 @@ public abstract class BaseShaderContext extends BaseContext {
         }
     }
 
+    @Override
+    protected void rebindTexture(Texture oldTex, Texture newTex) {
+        for (int i = 0; i < state.lastTextures.length; i++) {
+            if (state.lastTextures[i] == oldTex) {
+                setTexture(i, newTex);
+            }
+        }
+    }
+
     //Current RenderTarget is the lcdBuffer after this method.
     public void initLCDBuffer(int width, int height) {
         if (checkDisposed()) return;
