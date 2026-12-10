@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2011, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -30,10 +30,15 @@
 
 package test.com.sun.javafx.font;
 
+import com.sun.javafx.font.CompositeFontResource;
+import com.sun.javafx.font.FontResource;
 import com.sun.javafx.font.PrismFontFactory;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  *
@@ -53,6 +58,19 @@ public class PrismFontFactoryTest {
         assertNotNull(result, "Should never turn null");
         expResult = PrismFontFactory.getFontFactory();
         assertEquals(expResult, result, "Creates different instance of FontFactory");
+    }
+
+    @Test
+    public void testAddSlotFontToPhysicalFontComposite() {
+        PrismFontFactory factory = PrismFontFactory.getFontFactory();
+        FontResource primary = factory.getFontResource("Arial", null, true);
+        FontResource fallback = factory.getFontResource("Courier New", null, false);
+        assumeTrue(primary instanceof CompositeFontResource && fallback != null);
+        CompositeFontResource composite = (CompositeFontResource) primary;
+        int slot = composite.addSlotFont(fallback);
+        assertTrue(slot > 0, "slot " + slot);
+        assertSame(fallback, composite.getSlotResource(slot));
+        assertEquals(slot, composite.addSlotFont(fallback));
     }
 
 }

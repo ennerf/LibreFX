@@ -26,6 +26,7 @@
 package com.sun.javafx.font.coretext;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import com.sun.javafx.font.FontFallbackInfo;
 import com.sun.javafx.font.FontResource;
@@ -82,6 +83,61 @@ public class CTFactory extends PrismFontFactory {
             return null;
         }
         return new CTFontFile(name, filename, fIndex, instance, register, embedded, copy);
+    }
+
+    private final HashMap<Integer, CTFontFile> weightedSystemFonts = new HashMap<>();
+
+    // NSFontWeight and UIFontWeight values of the weights that the regular and bold system fonts do not cover
+    private static double getSystemWeightTrait(int weight) {
+        return switch ((weight + 50) / 100) {
+            case 1 -> -0.8;
+            case 2 -> -0.6;
+            case 3 -> -0.4;
+            case 5 -> 0.23;
+            case 6 -> 0.3;
+            case 8 -> 0.56;
+            case 9 -> 0.62;
+            default -> Double.NaN;
+        };
+    }
+
+    @Override
+    protected synchronized PrismFontFile getWeightedSystemFont(int weight, boolean italic) {
+        double trait = italic ? Double.NaN : getSystemWeightTrait(weight);
+        if (Double.isNaN(trait)) {
+            return null;
+        }
+        int key = (weight + 50) / 100 * 100;
+        CTFontFile font = weightedSystemFonts.get(key);
+        if (font != null) {
+            return font;
+        }
+        long systemFont = OS.CTFontCreateUIFontForLanguage(0, null, false);
+        if (systemFont == 0) {
+            return null;
+        }
+        long attributes = OS.CTFontDescriptorCreateWithWeight(trait);
+        long fontRef = attributes == 0 ? 0 : OS.CTFontCreateCopyWithAttributes(systemFont, 0, null, attributes);
+        if (attributes != 0) {
+            OS.CFRelease(attributes);
+        }
+        OS.CFRelease(systemFont);
+        if (fontRef == 0) {
+            return null;
+        }
+        String name = "System Font Weight " + key;
+        try {
+            font = new CTFontFile(name, OS.CTFontCopyURLAttribute(fontRef), -1, fontRef);
+        } catch (Exception e) {
+            OS.CFRelease(fontRef);
+            if (debugFonts) {
+                e.printStackTrace();
+            }
+            return null;
+        }
+        storeInMap(name, font);
+        weightedSystemFonts.put(key, font);
+        return font;
     }
 
     @Override

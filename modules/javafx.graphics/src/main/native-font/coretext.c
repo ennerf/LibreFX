@@ -488,6 +488,28 @@ JNIEXPORT jlong JNICALL OS_NATIVE(CTFontDescriptorCreateWithVariation)
     return (jlong)descriptor;
 }
 
+JNIEXPORT jlong JNICALL OS_NATIVE(CTFontDescriptorCreateWithWeight)
+    (JNIEnv *env, jclass that, jdouble weight)
+{
+    double value = weight;
+    CFNumberRef number = CFNumberCreate(kCFAllocatorDefault, kCFNumberDoubleType, &value);
+    CFDictionaryRef traits = CFDictionaryCreate(kCFAllocatorDefault,
+                                                (const void **)&kCTFontWeightTrait,
+                                                (const void **)&number, 1,
+                                                &kCFTypeDictionaryKeyCallBacks,
+                                                &kCFTypeDictionaryValueCallBacks);
+    CFDictionaryRef attributes = CFDictionaryCreate(kCFAllocatorDefault,
+                                                    (const void **)&kCTFontTraitsAttribute,
+                                                    (const void **)&traits, 1,
+                                                    &kCFTypeDictionaryKeyCallBacks,
+                                                    &kCFTypeDictionaryValueCallBacks);
+    CTFontDescriptorRef descriptor = CTFontDescriptorCreateWithAttributes(attributes);
+    CFRelease(attributes);
+    CFRelease(traits);
+    CFRelease(number);
+    return (jlong)descriptor;
+}
+
 
 JNIEXPORT jlong JNICALL OS_NATIVE(CFURLCreateWithFileSystemPath)
     (JNIEnv *env, jclass that, jlong arg0, jlong arg1, jlong arg2, jboolean arg3)

@@ -105,6 +105,7 @@ class OS {
     static final native long CTFontCreateUIFontForLanguage(double size, CGAffineTransform matrix, boolean bold);
     static final native long CTFontCreateWithName(long name, double size, CGAffineTransform matrix);
     static final native long CTFontDescriptorCreateWithVariation(int[] axisTags, float[] axisValues);
+    static final native long CTFontDescriptorCreateWithWeight(double weight);
     static final native boolean CTFontManagerRegisterFontsForURL(long fontURL, int scope, long error);
     static final native long CTLineCreateWithAttributedString(long string);
     static final native long CTLineGetGlyphRuns(long line);

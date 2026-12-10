@@ -67,6 +67,7 @@ class CTFontFile extends PrismFontFile {
     }
 
     private long ctFontRef = 0;
+    private boolean unmatchedInstance;
     CTFontFile(String name, String filename, int fIndex, long fontRef) throws Exception {
         super(name, filename, Math.max(fIndex, 0), false, false, false);
 
@@ -76,6 +77,7 @@ class CTFontFile extends PrismFontFile {
         // An instance of a variable font matches no face of the file by name
         if (fIndex == -1) {
             fullName = name;
+            unmatchedInstance = true;
         }
         ctFontRef = fontRef;
         Disposer.addRecord(this, new SelfDisposerRecord(ctFontRef));
@@ -201,10 +203,14 @@ class CTFontFile extends PrismFontFile {
 
     private HashMap<Long, Float> variableAdvances;
 
+    private boolean isInstance() {
+        return unmatchedInstance || getVariationInstance() > 0;
+    }
+
     @Override
     public float getAdvance(int glyphCode, float ptSize) {
         // The hmtx table holds the advances of the default instance only
-        if (getVariationInstance() == 0 || ptSize <= 0 || glyphCode == CharToGlyphMapper.INVISIBLE_GLYPH_ID) {
+        if (!isInstance() || ptSize <= 0 || glyphCode == CharToGlyphMapper.INVISIBLE_GLYPH_ID) {
             return super.getAdvance(glyphCode, ptSize);
         }
         return variableAdvance(glyphCode, ptSize) * ptSize;

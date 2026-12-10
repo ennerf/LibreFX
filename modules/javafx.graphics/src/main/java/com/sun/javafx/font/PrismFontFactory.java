@@ -320,6 +320,10 @@ public abstract class PrismFontFactory implements FontFactory {
         return null;
     }
 
+    protected PrismFontFile getWeightedSystemFont(int weight, boolean italic) {
+        return null;
+    }
+
     private PrismFontFile createFontResource(String name, String filename) {
         PrismFontFile[] pffArr =
             createFontResources(name, filename,
@@ -1001,6 +1005,16 @@ public abstract class PrismFontFactory implements FontFactory {
             return createFont(familyName, bold, italic, size);
         }
         if (familyName != null && !familyName.isEmpty() && !isExcluded(familyName)) {
+            PrismFontFile weighted = LogicalFont.SYSTEM.equalsIgnoreCase(familyName)
+                    ? getWeightedSystemFont(weight, italic) : null;
+            if (weighted != null) {
+                String lcName = weighted.getFullName().toLowerCase();
+                FontResource fr = lookupResource(lcName, true);
+                if (fr == null) {
+                    fr = new PrismCompositeFontResource(weighted, lcName);
+                }
+                return new PrismFont(fr, weighted.getFullName(), size);
+            }
             PGFont logFont = LogicalFont.getLogicalFont(familyName, bold, italic, size);
             if (logFont != null) {
                 return logFont;
