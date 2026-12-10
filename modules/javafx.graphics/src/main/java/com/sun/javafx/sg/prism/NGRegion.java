@@ -199,6 +199,11 @@ public class NGRegion extends NGGroup {
     private Integer cacheKey;
 
     /**
+     * The scale that {@link #cacheKey} was computed for.
+     */
+    private float cacheKeyScale;
+
+    /**
      * Simple Helper Function for cleanup.
      */
     static Paint getPlatformPaint(javafx.scene.paint.Paint paint) {
@@ -474,17 +479,36 @@ public class NGRegion extends NGGroup {
         return cache;
     }
 
-    private Integer getCacheKey(int w, int h) {
-        if (cacheKey == null) {
+    private Integer getCacheKey(int w, int h, float scale) {
+        if (cacheKey == null || cacheKeyScale != scale) {
             int key = 31 * w;
             key = key * 37 + h;
             key = key * 47 + background.hashCode();
             if (shape != null) {
                 key = key * 73 + shape.hashCode();
             }
+            key = key * 97 + Float.floatToIntBits(scale);
             cacheKey = key;
+            cacheKeyScale = scale;
         }
         return cacheKey;
+    }
+
+    /**
+     * Returns the scale to cache a region shape at: 1 for a translation, the scale of a
+     * uniform scale in steps of 1/8 (so that a scale animation does not churn the cache),
+     * or 0 if the shape cannot be cached under the transform.
+     */
+    private static float getCacheScale(BaseTransform tx) {
+        if (tx.isTranslateOrIdentity()) {
+            return 1;
+        }
+        final double scale = tx.getMxx();
+        if (!tx.is2D() || tx.getMxy() != 0 || tx.getMyx() != 0 || tx.getMyy() != scale ||
+                scale <= 0 || Math.rint(scale * 8) != scale * 8) {
+            return 0;
+        }
+        return (float) scale;
     }
 
     @Override protected boolean supportsOpaqueRegions() { return true; }
@@ -601,8 +625,9 @@ public class NGRegion extends NGGroup {
             final Shape outsetShape = resizeShape((float) -outsets.getTop(), (float) -outsets.getRight(),
                                                   (float) -outsets.getBottom(), (float) -outsets.getLeft());
             final RectBounds outsetShapeBounds = outsetShape.getBounds();
-            final int textureWidth = Math.round(outsetShapeBounds.getWidth()),
-                      textureHeight = Math.round(outsetShapeBounds.getHeight());
+            final float scale = getCacheScale(g.getTransformNoClone());
+            final int textureWidth = Math.round(outsetShapeBounds.getWidth() * scale),
+                      textureHeight = Math.round(outsetShapeBounds.getHeight() * scale);
 
             final int border = 1;
             // See if we have a cached representation for this region background already. In UI controls,
@@ -613,14 +638,15 @@ public class NGRegion extends NGGroup {
             RTTexture cached = null;
             Rectangle rect = null;
             // JDK-8125450: We need to make sure that we do not use a cached image in the case of a
-            // scaled region, or things won't look right (they'll looked scaled instead of vector-resized).
-            if (cacheMode != 0 && g.getTransformNoClone().isTranslateOrIdentity() && !(g instanceof PrinterGraphics)) {
+            // rotated or non-uniformly scaled region, or things won't look right (they'll looked scaled
+            // instead of vector-resized). Under a uniform scale the image is cached at that scale.
+            if (cacheMode != 0 && scale > 0 && !(g instanceof PrinterGraphics)) {
                 final RegionImageCache imageCache = getImageCache(g);
                 if (imageCache.isImageCachable(textureWidth, textureHeight)) {
-                    final Integer key = getCacheKey(textureWidth, textureHeight);
+                    final Integer key = getCacheKey(textureWidth, textureHeight, scale);
                     rect = TEMP_RECT;
                     rect.setBounds(0, 0, textureWidth + border, textureHeight + border);
-                    boolean render = imageCache.getImageLocation(key, rect, background, shape, g);
+                    boolean render = imageCache.getImageLocation(key, rect, background, shape, scale, g);
                     if (!rect.isEmpty()) {
                         // An empty rect indicates a failure occurred in the imageCache
                         cached = imageCache.getBackingStore();
@@ -630,8 +656,9 @@ public class NGRegion extends NGGroup {
 
                         // Have to move the origin such that when rendering to x=0, we actually end up rendering
                         // at x=bounds.getMinX(). Otherwise anything rendered to the left of the origin would be lost
-                        cachedGraphics.translate(rect.x - outsetShapeBounds.getMinX(),
-                                                 rect.y - outsetShapeBounds.getMinY());
+                        cachedGraphics.translate(rect.x - outsetShapeBounds.getMinX() * scale,
+                                                 rect.y - outsetShapeBounds.getMinY() * scale);
+                        cachedGraphics.scale(scale, scale);
                         renderBackgroundShape(cachedGraphics);
                         if (PULSE_LOGGING_ENABLED) {
                             PulseLogger.incrementCounter("Rendering region shape image to cache");
@@ -815,10 +842,10 @@ public class NGRegion extends NGGroup {
         if (cache) {
             RegionImageCache imageCache = getImageCache(g);
             if (imageCache.isImageCachable(textureWidth, textureHeight)) {
-                final Integer key = getCacheKey(textureWidth, textureHeight);
+                final Integer key = getCacheKey(textureWidth, textureHeight, 1);
                 rect = TEMP_RECT;
                 rect.setBounds(0, 0, textureWidth + border, textureHeight + border);
-                boolean render = imageCache.getImageLocation(key, rect, background, shape, g);
+                boolean render = imageCache.getImageLocation(key, rect, background, shape, 1, g);
                 if (!rect.isEmpty()) {
                     // An empty rect indicates a failure occurred in the imageCache
                     cached = imageCache.getBackingStore();

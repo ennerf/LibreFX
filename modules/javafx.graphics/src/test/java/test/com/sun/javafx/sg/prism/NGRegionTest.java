@@ -26,9 +26,11 @@
 package test.com.sun.javafx.sg.prism;
 
 import com.sun.javafx.geom.Shape;
+import com.sun.javafx.geom.transform.BaseTransform;
 import com.sun.javafx.scene.NodeHelper;
 import com.sun.javafx.sg.prism.NGNodeShim;
 import com.sun.javafx.sg.prism.NGRegion;
+import com.sun.prism.Texture;
 import javafx.geometry.Insets;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.BackgroundFill;
@@ -182,6 +184,42 @@ public class NGRegionTest {
     @Test
     public void fillWithRadiiEqualPerEdgeAtFractionalSeamIsFilledAsPath() {
         assertEquals(List.of("fill"), renderFill(Color.RED, new CornerRadii(10.5, 10.5, 6, 6, false), 1f));
+    }
+
+    @Test
+    public void shapeUnderUniformScaleIsDrawnFromCacheAtThatScale() {
+        assertEquals(List.of("drawTexture 21 42", "drawTexture 21 42"), renderShapeTwice(BaseTransform.getScaleInstance(2, 2)));
+    }
+
+    @Test
+    public void shapeUnderRotationIsFilled() {
+        assertEquals(List.of("fill", "fill"), renderShapeTwice(BaseTransform.getRotateInstance(Math.PI / 4, 0, 0)));
+    }
+
+    private static List<String> renderShapeTwice(BaseTransform tx) {
+        Region r = new Region();
+        r.setShape(new Path(new MoveTo(0, 0), new LineTo(21, 0), new LineTo(10, 21), new ClosePath()));
+        r.setBackground(new Background(new BackgroundFill(Color.RED, null, null)));
+        r.resize(21, 21);
+        NodeHelper.updatePeer(r);
+        List<String> calls = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            TestGraphics g = new TestGraphics(100, 100) {
+                @Override
+                public void drawTexture(Texture tex, float dx1, float dy1, float dx2, float dy2,
+                                        float sx1, float sy1, float sx2, float sy2) {
+                    calls.add("drawTexture " + (int) (dx2 - dx1) + " " + (int) (sx2 - sx1));
+                }
+
+                @Override
+                public void fill(Shape shape) {
+                    calls.add("fill");
+                }
+            };
+            g.setTransform(tx);
+            NodeHelper.<NGRegion>getPeer(r).render(g);
+        }
+        return calls;
     }
 
     private static List<String> renderFill(Color color, CornerRadii radii) {

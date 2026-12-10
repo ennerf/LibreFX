@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012, 2014, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2012, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -111,14 +111,15 @@ class RegionImageCache {
      *        texture space. On ouput, the x and y the location in the texture
      * @param background the background used to validated if the correct image was found
      * @param shape the shape used to validated if the correct image was found
+     * @param scale the scale used to validated if the correct image was found
      * @param g the graphics to flush if the texture needs to be restarted
      * @return true means to caller needs to render to rect to initialize the content.
      */
     boolean getImageLocation(Integer key, Rectangle rect, Background background,
-                             Shape shape, Graphics g) {
+                             Shape shape, float scale, Graphics g) {
         CachedImage cache = imageMap.get(key);
         if (cache != null) {
-            if (cache.equals(rect.width, rect.height, background, shape)) {
+            if (cache.equals(rect.width, rect.height, background, shape, scale)) {
                 rect.x = cache.x;
                 rect.y = cache.y;
                 return false;
@@ -143,27 +144,30 @@ class RegionImageCache {
                 PulseLogger.incrementCounter("Region image cache flushed");
             }
         }
-        imageMap.put(key, new CachedImage(rect, background, shape));
+        imageMap.put(key, new CachedImage(rect, background, shape, scale));
         return true;
     }
 
     static class CachedImage {
         Background background;
         Shape shape;
+        float scale;
         int x, y, width, height;
 
-        CachedImage(Rectangle rect, Background background, Shape shape) {
+        CachedImage(Rectangle rect, Background background, Shape shape, float scale) {
             this.x = rect.x;
             this.y = rect.y;
             this.width = rect.width;
             this.height = rect.height;
             this.background = background;
             this.shape = shape;
+            this.scale = scale;
         }
 
-        public boolean equals(int width, int height, Background background, Shape shape) {
+        public boolean equals(int width, int height, Background background, Shape shape, float scale) {
             return this.width == width &&
                    this.height == height &&
+                   this.scale == scale &&
                    (this.background == null ? background == null : this.background.equals(background)) &&
                    (this.shape == null ? shape == null : this.shape.equals(shape));
         }
