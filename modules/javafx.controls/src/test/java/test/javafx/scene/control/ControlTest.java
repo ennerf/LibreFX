@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2010, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -48,14 +48,19 @@ import javafx.beans.value.ChangeListener;
 import javafx.beans.value.ObservableValue;
 import javafx.beans.value.WritableValue;
 import javafx.css.CssMetaData;
+import javafx.css.SimpleStyleableDoubleProperty;
 import javafx.css.Styleable;
+import javafx.css.StyleConverter;
+import javafx.css.StyleableDoubleProperty;
 import javafx.css.StyleableProperty;
 import javafx.scene.Group;
 import javafx.scene.Node;
+import javafx.scene.Scene;
 import javafx.scene.control.ContextMenu;
 import javafx.scene.control.Control;
 import javafx.scene.control.ControlShim;
 import javafx.scene.control.Skin;
+import javafx.scene.control.SkinBase;
 import javafx.scene.control.Tooltip;
 import javafx.scene.shape.Rectangle;
 import org.junit.jupiter.api.BeforeEach;
@@ -1027,6 +1032,13 @@ public class ControlTest {
         assertEquals(BASELINE_OFFSET, c.getBaselineOffset(), 0);
     }
 
+    @Test public void skinSetByCssIsStyledInTheSamePass() {
+        c.setStyle("-fx-skin: \"" + StyledSkin.class.getName() + "\"; -test-gap: 7;");
+        new Scene(new Group(c));
+        c.applyCss();
+        assertEquals(7, ((StyledSkin) c.getSkin()).gap.get(), 0);
+    }
+
     @Test
     public void testRT18097() {
         try {
@@ -1235,6 +1247,29 @@ public class ControlTest {
         @Override public void resize(double width, double height) {
             setWidth(width);
             setHeight(height);
+        }
+    }
+
+    public static final class StyledSkin extends SkinBase<ControlStub> {
+        private static final CssMetaData<ControlStub, Number> GAP =
+                new CssMetaData<>("-test-gap", StyleConverter.getSizeConverter(), 0.0) {
+            @Override public boolean isSettable(ControlStub control) {
+                return true;
+            }
+
+            @Override public StyleableProperty<Number> getStyleableProperty(ControlStub control) {
+                return ((StyledSkin) control.getSkin()).gap;
+            }
+        };
+
+        final StyleableDoubleProperty gap = new SimpleStyleableDoubleProperty(GAP, this, "gap");
+
+        public StyledSkin(ControlStub control) {
+            super(control);
+        }
+
+        @Override public List<CssMetaData<? extends Styleable, ?>> getCssMetaData() {
+            return List.of(GAP);
         }
     }
 
