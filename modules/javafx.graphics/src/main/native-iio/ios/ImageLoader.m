@@ -560,7 +560,7 @@ static void unpremultiplyRGBA(UInt8 *pixels, size_t rowBytes, size_t width, size
 
         // prepare the next image of an animated image
         if (imageIndex + 1 < nImages) {
-            CGImageRef image = [self createImageAtIndex : imageIndex];
+            CGImageRef image = [self createImageAtIndex : imageIndex + 1];
             [self setCgImage : image];
         }
 
