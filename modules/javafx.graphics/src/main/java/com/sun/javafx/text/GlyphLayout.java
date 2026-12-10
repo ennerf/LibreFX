@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2012, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -120,6 +120,19 @@ public abstract class GlyphLayout {
         return run;
     }
 
+    /* Han, Bopomofo, Hangul, Hiragana and Katakana are written together. */
+    private static int scriptGroup(int script) {
+        switch (script) {
+        case 5:  /* Bopomofo */
+        case 18: /* Hangul */
+        case 20: /* Hiragana */
+        case 22: /* Katakana */
+            return 17; /* Han */
+        default:
+            return script;
+        }
+    }
+
     public int breakRuns(PrismTextLayout layout, char[] chars, int flags) {
         int length = chars.length;
         boolean complex = false;
@@ -226,18 +239,21 @@ public abstract class GlyphLayout {
 
             if (!delimiter && !isEmoji) {
                 boolean oldComplex = complex;
+
+                /* Check for script changes */
+                script = scriptGroup(ScriptMapper.getScript(codePoint));
+                if (script > ScriptMapper.INHERITED) {
+                    if (scriptRun <= ScriptMapper.INHERITED) {
+                        scriptRun = script;
+                    } else if (script != scriptRun) {
+                        scriptChanged = true;
+                    }
+                }
+
                 if (checkComplex) {
 
                     if (isIdeographic(codePoint)) {
                         flags |= FLAGS_HAS_CJK;
-                    }
-
-                    /* Check for script changes */
-                    script = ScriptMapper.getScript(codePoint);
-                    if (scriptRun > ScriptMapper.INHERITED  &&
-                        script > ScriptMapper.INHERITED &&
-                        script != scriptRun) {
-                        scriptChanged = true;
                     }
                     if (!complex) {
                         complex = feature || ScriptMapper.isComplexCharCode(codePoint);
@@ -249,9 +265,9 @@ public abstract class GlyphLayout {
                         /* Create text run */
                         run = addTextRun(layout, chars, start, i - start,
                                          font, span, bidiLevel, oldComplex);
-                       if (complex) {
+                       if (oldComplex) {
                            flags |= FLAGS_HAS_COMPLEX;
-                           complex = false;
+                           complex = feature || ScriptMapper.isComplexCharCode(codePoint);
                        }
                        start = i;
                     }
