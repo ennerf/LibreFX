@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010, 2013, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2010, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -34,6 +34,13 @@
 
 - (void)didRotateFromInterfaceOrientation:(UIInterfaceOrientation)fromInterfaceOrientation
 {
+    GlassApplication * app =  (GlassApplication*)[[UIApplication sharedApplication] delegate];
+    [app GlassApplicationDidChangeScreenParameters];
+}
+
+- (void)viewSafeAreaInsetsDidChange
+{
+    [super viewSafeAreaInsetsDidChange];
     GlassApplication * app =  (GlassApplication*)[[UIApplication sharedApplication] delegate];
     [app GlassApplicationDidChangeScreenParameters];
 }

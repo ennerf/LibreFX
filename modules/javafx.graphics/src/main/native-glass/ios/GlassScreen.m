@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2010, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -31,6 +31,7 @@
 #import "GlassScreen.h"
 #import "GlassStatics.h"
 #import "GlassTimer.h"
+#import "GlassWindow.h"
 
 static inline jobject createJavaScreen(JNIEnv *env, UIScreen* screen)
 {
@@ -39,6 +40,11 @@ static inline jobject createJavaScreen(JNIEnv *env, UIScreen* screen)
                                                    "(JIIIIIIIIIIIIIIIFFFF)V");
 
     jfloat outputScale = (jfloat) [screen scale];
+    CGRect visibleFrame = [screen bounds];
+    UIWindow *window = [GlassWindow getMainWindow];
+    if (window != nil) {
+        visibleFrame = UIEdgeInsetsInsetRect([window bounds], [window safeAreaInsets]);
+    }
     return (jobject)(*env)->NewObject(env, mat_jScreenClass, screenInit,
                                       ptr_to_jlong(screen),
 
@@ -54,10 +60,10 @@ static inline jobject createJavaScreen(JNIEnv *env, UIScreen* screen)
                                       (jint)[screen bounds].size.width,
                                       (jint)[screen bounds].size.height,
 
-                                      (jint)[screen applicationFrame].origin.x,
-                                      (jint)[screen applicationFrame].origin.y,
-                                      (jint)[screen applicationFrame].size.width,
-                                      (jint)[screen applicationFrame].size.height,
+                                      (jint)visibleFrame.origin.x,
+                                      (jint)visibleFrame.origin.y,
+                                      (jint)visibleFrame.size.width,
+                                      (jint)visibleFrame.size.height,
 
 
                                       (jint)[screen currentMode].size.width,
