@@ -228,6 +228,10 @@ public interface Graphics {
                            Color selectColor, int selectStart, int selectEnd) {
 
       FontResource fr = strike.getFontResource();
+      // glyph images are rendered at the strike's scale, so draw them back at their user size
+      BaseTransform tx = strike.getTransform();
+      float scaleX = (float) Math.hypot(tx.getMxx(), tx.getMyx());
+      float scaleY = (float) Math.hypot(tx.getMxy(), tx.getMyy());
       for (int i = 0; i < gl.getGlyphCount(); i++) {
           int glyphCode = gl.getGlyphCode(i);
           if (!fr.isColorGlyph(glyphCode)) {
@@ -246,8 +250,8 @@ public interface Graphics {
           // glyph width is reported in bytes, so code here needs to know
           // that the bytes-per-pixel is grey=1, lcd=3, color=4
           int width = bytesWidth / 4;
-          float gx = x + gl.getPosX(i) + ox;
-          float gy = y + gl.getPosY(i) + oy;
+          float gx = x + gl.getPosX(i) + ox / scaleX;
+          float gy = y + gl.getPosY(i) + oy / scaleY;
 
           PixelFormat format = PixelFormat.BYTE_BGRA_PRE;
           Texture tex = getResourceFactory().createTexture(
@@ -257,7 +261,7 @@ public interface Graphics {
           // format arg is the Buffer pixel format. Texture may not be created with the
           // same as requested (ie the software pipeline).
           tex.update(bb, format, 0, 0, 0, 0, width, height, scan, false);
-          drawTexture(tex, gx, gy, gx+width, gy+height, 0, 0, width, height);
+          drawTexture(tex, gx, gy, gx+width/scaleX, gy+height/scaleY, 0, 0, width, height);
           tex.dispose();
       }
     }
