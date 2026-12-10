@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2009, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2009, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -47,6 +47,7 @@ import com.sun.prism.paint.Paint;
 import com.sun.prism.paint.RadialGradient;
 import com.sun.prism.ps.Shader;
 import com.sun.prism.ps.ShaderFactory;
+import java.util.Objects;
 
 /**
  * Maintains resources such as Shaders and GlyphCaches that are intended to
@@ -182,6 +183,7 @@ public abstract class BaseShaderContext extends BaseContext {
         private boolean lastDepthTest;
         private BaseTransform lastTransform = new Affine3D();
         private Rectangle lastClip;
+        private boolean isClipValid;
         private CompositeMode lastComp;
         private Texture[] lastTextures = new Texture[4];
         private boolean isXformValid;
@@ -208,6 +210,7 @@ public abstract class BaseShaderContext extends BaseContext {
         if (checkDisposed()) return;
 
         state.lastClip = null;
+        state.isClipValid = false;
     }
 
     protected abstract State updateRenderTarget(RenderTarget target, NGCamera camera,
@@ -704,10 +707,11 @@ public abstract class BaseShaderContext extends BaseContext {
 
         if ((checkFlags & CHECK_CLIP) != 0) {
             Rectangle clip = g.getClipRectNoClone();
-            if (clip != state.lastClip) {
+            if (!state.isClipValid || !Objects.equals(clip, state.lastClip)) {
                 flushVertexBuffer();
                 updateClipRect(clip);
-                state.lastClip = clip;
+                state.lastClip = clip == null ? null : new Rectangle(clip);
+                state.isClipValid = true;
             }
         }
 
@@ -799,6 +803,7 @@ public abstract class BaseShaderContext extends BaseContext {
             // so if the RenderTarget is changing we force a call to the
             // updateShaderTransform() method by setting isXformValid=false
             state.isXformValid = false;
+            state.isClipValid = false;
 
             // True if we switch between 2D and 3D primitives
             if (state3D != state.lastState3D) {
