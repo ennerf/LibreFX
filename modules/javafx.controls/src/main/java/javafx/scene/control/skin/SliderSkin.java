@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010, 2022, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2010, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -457,11 +457,11 @@ public class SliderSkin extends SkinBase<Slider> {
         Slider s = getSkinnable();
         if (s.getValue() > s.getMax()) return;// this can happen if we are bound to something
         boolean horizontal = s.getOrientation() == Orientation.HORIZONTAL;
-        final double endX = (horizontal) ? trackStart + (((trackLength * ((s.getValue() - s.getMin()) /
-                (s.getMax() - s.getMin()))) - thumbWidth/2)) : thumbLeft;
+        final double range = s.getMax() - s.getMin();
+        final double fraction = (range == 0) ? 0 : (s.getValue() - s.getMin()) / range;
+        final double endX = (horizontal) ? trackStart + ((trackLength * fraction) - thumbWidth/2) : thumbLeft;
         final double endY = (horizontal) ? thumbTop :
-            snappedTopInset() + trackLength - (trackLength * ((s.getValue() - s.getMin()) /
-                (s.getMax() - s.getMin()))); //  - thumbHeight/2
+            snappedTopInset() + trackLength - (trackLength * fraction); //  - thumbHeight/2
 
         if (animate) {
             // lets animate the thumb transition

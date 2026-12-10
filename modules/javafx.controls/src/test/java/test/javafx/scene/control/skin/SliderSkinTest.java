@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2011, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -26,8 +26,10 @@
 package test.javafx.scene.control.skin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import javafx.beans.value.ObservableValue;
 import javafx.geometry.Orientation;
+import javafx.scene.Node;
 import javafx.scene.control.Slider;
 import javafx.scene.control.skin.SliderSkin;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +58,15 @@ public class SliderSkinTest {
         slider.setOrientation(Orientation.HORIZONTAL);
         slider.setPrefHeight(500);
         assertEquals(500, slider.maxHeight(-1), 0);
+    }
+
+    @Test public void thumbIsPositionedWithEmptyRange() {
+        slider.setMin(5);
+        slider.setMax(5);
+        slider.resize(200, 50);
+        slider.layout();
+        Node thumb = slider.lookup(".thumb");
+        assertFalse(Double.isNaN(thumb.getLayoutX()));
     }
 
     public static final class SliderSkinMock extends SliderSkin {
