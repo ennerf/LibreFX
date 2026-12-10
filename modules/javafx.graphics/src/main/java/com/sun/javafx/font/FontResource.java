@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010, 2023, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2010, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -127,5 +127,12 @@ public interface FontResource {
     public boolean isEmbeddedFont();
 
     public boolean isColorGlyph(int gc);
+
+    /**
+     * Returns false if none of the glyphs of this font can be a color glyph.
+     */
+    default boolean hasColorGlyphs() {
+        return true;
+    }
 
 }

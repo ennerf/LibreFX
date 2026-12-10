@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2009, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2009, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -53,6 +53,7 @@ import com.sun.prism.RenderTarget;
 import com.sun.prism.Texture;
 import com.sun.prism.impl.BaseGraphics;
 import com.sun.prism.impl.GlyphCache;
+import com.sun.prism.impl.PlainGlyphList;
 import com.sun.prism.impl.PrismSettings;
 import com.sun.prism.impl.VertexBuffer;
 import com.sun.prism.impl.ps.BaseShaderContext.MaskType;
@@ -1982,9 +1983,13 @@ public abstract class BaseShaderGraphics
     public void drawString(GlyphList gl, FontStrike strike, float x, float y,
                            Color selectColor, int selectStart, int selectEnd) {
 
-        if (strike.getFontResource().isColorGlyph(gl.getGlyphCode(0))) {
+        GlyphList plainGlyphs = PlainGlyphList.of(gl, strike.getFontResource());
+        if (plainGlyphs != gl) {
             drawColorGlyph(gl, strike, x, y, selectColor, selectStart, selectEnd);
-            return;
+            if (plainGlyphs.getGlyphCount() == 0) {
+                return;
+            }
+            gl = plainGlyphs;
         }
         if (isComplexPaint ||
             paint.getType().isImagePattern() ||

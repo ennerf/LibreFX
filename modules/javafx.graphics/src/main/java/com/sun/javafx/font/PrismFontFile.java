@@ -1692,6 +1692,11 @@ public abstract class PrismFontFile implements FontResource, FontConstants {
     }
 
     @Override
+    public boolean hasColorGlyphs() {
+        return fontSupportsColorGlyphs();
+    }
+
+    @Override
     public boolean isColorGlyph(int glyphID) {
         if (!fontSupportsColorGlyphs()) {
             return false;

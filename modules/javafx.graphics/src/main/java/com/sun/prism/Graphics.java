@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2009, 2023, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2009, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -27,6 +27,7 @@ package com.sun.prism;
 
 import java.nio.ByteBuffer;
 import com.sun.glass.ui.Screen;
+import com.sun.javafx.font.FontResource;
 import com.sun.javafx.font.FontStrike;
 import com.sun.javafx.font.Glyph;
 import com.sun.javafx.geom.RectBounds;
@@ -226,30 +227,38 @@ public interface Graphics {
     default void drawColorGlyph(GlyphList gl, FontStrike strike, float x, float y,
                            Color selectColor, int selectStart, int selectEnd) {
 
-      int glyphCode = gl.getGlyphCode(0);
-      Glyph glyph = strike.getGlyph(glyphCode);
-      if (glyph == null) {
-          return;
+      FontResource fr = strike.getFontResource();
+      for (int i = 0; i < gl.getGlyphCount(); i++) {
+          int glyphCode = gl.getGlyphCode(i);
+          if (!fr.isColorGlyph(glyphCode)) {
+              continue;
+          }
+          Glyph glyph = strike.getGlyph(glyphCode);
+          if (glyph == null) {
+              continue;
+          }
+
+          byte[] glyphImage = glyph.getPixelData(0);
+          int ox = glyph.getOriginX();
+          int oy = glyph.getOriginY();
+          int height = glyph.getHeight();
+          int bytesWidth = glyph.getWidth();
+          // glyph width is reported in bytes, so code here needs to know
+          // that the bytes-per-pixel is grey=1, lcd=3, color=4
+          int width = bytesWidth / 4;
+          float gx = x + gl.getPosX(i) + ox;
+          float gy = y + gl.getPosY(i) + oy;
+
+          PixelFormat format = PixelFormat.BYTE_BGRA_PRE;
+          Texture tex = getResourceFactory().createTexture(
+                format, Texture.Usage.STATIC, WrapMode.CLAMP_NOT_NEEDED, width, height);
+          ByteBuffer bb = ByteBuffer.wrap(glyphImage);
+          int scan = width * tex.getPixelFormat().getBytesPerPixelUnit();
+          // format arg is the Buffer pixel format. Texture may not be created with the
+          // same as requested (ie the software pipeline).
+          tex.update(bb, format, 0, 0, 0, 0, width, height, scan, false);
+          drawTexture(tex, gx, gy, gx+width, gy+height, 0, 0, width, height);
+          tex.dispose();
       }
-
-      byte[] glyphImage = glyph.getPixelData(0);
-      int ox = glyph.getOriginX();
-      int oy = glyph.getOriginY();
-      int height = glyph.getHeight();
-      int bytesWidth = glyph.getWidth();
-      // glyph width is reported in bytes, so code here needs to know
-      // that the bytes-per-pixel is grey=1, lcd=3, color=4
-      int width = bytesWidth / 4;
-
-      PixelFormat format = PixelFormat.BYTE_BGRA_PRE;
-      Texture tex = getResourceFactory().createTexture(
-            format, Texture.Usage.STATIC, WrapMode.CLAMP_NOT_NEEDED, width, height);
-      ByteBuffer bb = ByteBuffer.wrap(glyphImage);
-      int scan = width * tex.getPixelFormat().getBytesPerPixelUnit();
-      // format arg is the Buffer pixel format. Texture may not be created with the
-      // same as requested (ie the software pipeline).
-      tex.update(bb, format, 0, 0, 0, 0, width, height, scan, false);
-      drawTexture(tex, x+ox, y+oy, x+ox+width, y+oy+height, 0, 0, width, height);
-      tex.dispose();
     }
 }
