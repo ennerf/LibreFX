@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2009, 2022, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2009, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -59,6 +59,7 @@ class ES2Context extends BaseShaderContext {
 
     private RenderTarget currentTarget;
     private final GLContext glContext;
+    private final boolean tileBasedGPU;
     private State state;
     private int quadIndices;
     private int indexBuffer = 0;
@@ -69,6 +70,7 @@ class ES2Context extends BaseShaderContext {
     ES2Context(Screen screen, ShaderFactory factory, GLContext glContext) {
         super(screen, factory, NUM_QUADS);
         this.glContext = glContext;
+        tileBasedGPU = glContext.getFactory().isTileBasedGPU();
         makeCurrent();
         glContext.enableVertexAttributes();
         quadIndices = genQuadsIndexBuffer(NUM_QUADS);
@@ -109,6 +111,13 @@ class ES2Context extends BaseShaderContext {
 
     GLContext getGLContext() {
         return glContext;
+    }
+
+    @Override
+    protected boolean rotatesMaskTextures() {
+        // tile-based GPUs wait for the queued draws that read a texture
+        // before they update it
+        return tileBasedGPU;
     }
 
     /** Makes the context current on the calling thread, the render thread. */

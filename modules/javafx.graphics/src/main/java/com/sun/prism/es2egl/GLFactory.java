@@ -31,6 +31,7 @@ import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
@@ -48,6 +49,10 @@ final class GLFactory {
     private static final int EGL_PLATFORM_GBM_KHR = 0x31D7;
     private static final int EGL_EXTENSIONS = 0x3055;
     private static final int EGL_OPENGL_API = 0x30A2;
+    private static final String[] TILE_BASED_GPUS = {
+        "adreno", "apple", "broadcom", "freedreno", "imagination", "mali",
+        "powervr", "qualcomm", "v3d", "videocore"
+    };
     private static final int EGL_NONE = 0x3038;
     private static final int EGL_RENDERABLE_TYPE = 0x3040;
     private static final int EGL_OPENGL_BIT = 0x0008;
@@ -329,6 +334,17 @@ final class GLFactory {
 
     boolean isMultisampleSupported() {
         return version.atLeast(3, 0) || isGLExtensionSupported("GL_ARB_multisample");
+    }
+
+    /** Whether the GPU renders in tiles, as on Raspberry Pi and other ARM boards. */
+    boolean isTileBasedGPU() {
+        String gpu = (vendor + " " + renderer).toLowerCase(Locale.ROOT);
+        for (String name : TILE_BASED_GPUS) {
+            if (gpu.contains(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Whether frames can be exported to the compositor as dma-bufs. */

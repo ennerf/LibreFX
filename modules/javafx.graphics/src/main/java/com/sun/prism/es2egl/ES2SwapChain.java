@@ -167,6 +167,7 @@ class ES2SwapChain implements Presentable, GraphicsResource {
             return composited && !dmabufFailed ? presentDmaBuf() : presentPixels();
         } finally {
             stableBackbuffer.unlock();
+            context.restartMaskTextures();
         }
     }
 
