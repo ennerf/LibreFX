@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2014, 2022, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2014, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -31,6 +31,8 @@ package com.sun.glass.ui.monocle;
  */
 class AndroidAcceleratedScreen extends AcceleratedScreen {
 
+    private int redrawWidth;
+    private int redrawHeight;
 
     AndroidAcceleratedScreen(int[] attributes) throws GLException {
         super(attributes);
@@ -51,6 +53,31 @@ class AndroidAcceleratedScreen extends AcceleratedScreen {
         long answer = NativePlatformFactory.getNativePlatform()
                 .getScreen().getNativeHandle();
         return answer;
+    }
+
+    /**
+     * Android resizes the buffers of a surface only after the next swap, so the
+     * first frame after a resize is drawn at the old size and needs one more.
+     */
+    @Override
+    public boolean swapBuffers() {
+        AndroidScreen screen = (AndroidScreen) NativePlatformFactory.getNativePlatform().getScreen();
+        int windowWidth = screen._getWidth();
+        int windowHeight = screen._getHeight();
+        EGL egl = EGL.getEGL();
+        int[] width = {0}, height = {0};
+        boolean querySucceeded = egl.eglQuerySurface(eglDisplay, eglSurface, EGL.EGL_WIDTH, width)
+                && egl.eglQuerySurface(eglDisplay, eglSurface, EGL.EGL_HEIGHT, height);
+        boolean result = super.swapBuffers();
+        if (!querySucceeded || windowWidth <= 0 || windowHeight <= 0
+                || (width[0] == windowWidth && height[0] == windowHeight)) {
+            redrawWidth = redrawHeight = 0;
+        } else if (result && (redrawWidth != windowWidth || redrawHeight != windowHeight)) {
+            redrawWidth = windowWidth;
+            redrawHeight = windowHeight;
+            MonocleWindowManager.repaintFromNative(null);
+        }
+        return result;
     }
 
 }

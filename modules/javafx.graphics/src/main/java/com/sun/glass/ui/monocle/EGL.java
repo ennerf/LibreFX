@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2014, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2014, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -220,6 +220,9 @@ class EGL {
     native String eglQueryString(long eglDisplay, int name);
 
     native String eglQueryVersion(long eglDisplay, int versionType);
+
+    native boolean eglQuerySurface(long eglDisplay, long eglSurface,
+                                   int attribute, int[] value);
 
     native boolean eglSwapBuffers(long eglDisplay, long eglSurface);
 

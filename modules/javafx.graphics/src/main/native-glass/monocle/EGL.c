@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2014, 2020, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2014, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -187,6 +187,19 @@ JNIEXPORT jboolean JNICALL Java_com_sun_glass_ui_monocle_EGL_eglMakeCurrent
 
     if (eglMakeCurrent(asPtr(eglDisplay), asPtr(drawSurface), asPtr(readSurface),
                    asPtr(eglContext))) {
+        return JNI_TRUE;
+    } else {
+        return JNI_FALSE;
+    }
+}
+
+JNIEXPORT jboolean JNICALL Java_com_sun_glass_ui_monocle_EGL_eglQuerySurface
+    (JNIEnv *env, jclass UNUSED(clazz), jlong eglDisplay, jlong eglSurface,
+     jint attribute, jintArray valueArray) {
+
+    EGLint value;
+    if (eglQuerySurface(asPtr(eglDisplay), asPtr(eglSurface), attribute, &value)) {
+        (*env)->SetIntArrayRegion(env, valueArray, 0, 1, &value);
         return JNI_TRUE;
     } else {
         return JNI_FALSE;
