@@ -26,6 +26,7 @@
 package com.sun.javafx.font.coretext;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import com.sun.javafx.font.FontFallbackInfo;
 import com.sun.javafx.font.FontResource;
 import com.sun.javafx.font.PrismFontFactory;
@@ -66,6 +67,21 @@ public class CTFactory extends PrismFontFactory {
             throws Exception {
         return new CTFontFile(name, filename, fIndex, register,
                               embedded, copy);
+    }
+
+    private final HashSet<String> instanceNames = new HashSet<>();
+
+    @Override
+    protected synchronized PrismFontFile createFontFileInstance(String name, String filename,
+                                                                int fIndex, int instance, boolean register,
+                                                                boolean embedded, boolean copy)
+                                                                throws Exception {
+        // The CoreText strikes cannot draw synthetic styles, which are requested as
+        // the default instance or as a second copy of an instance already created
+        if (instance < 1 || !instanceNames.add((filename + fIndex + "." + instance + "." + name).toLowerCase())) {
+            return null;
+        }
+        return new CTFontFile(name, filename, fIndex, instance, register, embedded, copy);
     }
 
     @Override

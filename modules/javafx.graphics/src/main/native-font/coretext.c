@@ -453,6 +453,42 @@ fail:
 }
 
 
+JNIEXPORT jlong JNICALL OS_NATIVE(CTFontDescriptorCreateWithVariation)
+    (JNIEnv *env, jclass that, jintArray axisTags, jfloatArray axisValues)
+{
+    jsize count = (*env)->GetArrayLength(env, axisTags);
+    if (count != (*env)->GetArrayLength(env, axisValues)) return 0;
+    jint *tags = (*env)->GetIntArrayElements(env, axisTags, NULL);
+    if (!tags) return 0;
+    jfloat *values = (*env)->GetFloatArrayElements(env, axisValues, NULL);
+    if (!values) {
+        (*env)->ReleaseIntArrayElements(env, axisTags, tags, JNI_ABORT);
+        return 0;
+    }
+    CFMutableDictionaryRef variation = CFDictionaryCreateMutable(kCFAllocatorDefault, count,
+                                                                 &kCFTypeDictionaryKeyCallBacks,
+                                                                 &kCFTypeDictionaryValueCallBacks);
+    for (jsize i = 0; i < count; i++) {
+        CFNumberRef tag = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &tags[i]);
+        CFNumberRef value = CFNumberCreate(kCFAllocatorDefault, kCFNumberFloat32Type, &values[i]);
+        CFDictionaryAddValue(variation, tag, value);
+        CFRelease(tag);
+        CFRelease(value);
+    }
+    (*env)->ReleaseFloatArrayElements(env, axisValues, values, JNI_ABORT);
+    (*env)->ReleaseIntArrayElements(env, axisTags, tags, JNI_ABORT);
+    CFDictionaryRef attributes = CFDictionaryCreate(kCFAllocatorDefault,
+                                                    (const void **)&kCTFontVariationAttribute,
+                                                    (const void **)&variation, 1,
+                                                    &kCFTypeDictionaryKeyCallBacks,
+                                                    &kCFTypeDictionaryValueCallBacks);
+    CTFontDescriptorRef descriptor = CTFontDescriptorCreateWithAttributes(attributes);
+    CFRelease(attributes);
+    CFRelease(variation);
+    return (jlong)descriptor;
+}
+
+
 JNIEXPORT jlong JNICALL OS_NATIVE(CFURLCreateWithFileSystemPath)
     (JNIEnv *env, jclass that, jlong arg0, jlong arg1, jlong arg2, jboolean arg3)
 {

@@ -26,7 +26,9 @@
 package com.sun.javafx.font.coretext;
 
 import java.lang.ref.Reference;
+import java.util.HashMap;
 
+import com.sun.javafx.font.CharToGlyphMapper;
 import com.sun.javafx.font.Disposer;
 import com.sun.javafx.font.DisposerRecord;
 import com.sun.javafx.font.FontFallbackInfo;
@@ -106,6 +108,12 @@ class CTFontFile extends PrismFontFile {
         } else {
             cgFontRef = 0;
         }
+    }
+
+    CTFontFile(String name, String filename, int fIndex, int instance, boolean register,
+               boolean embedded, boolean copy) throws Exception {
+        this(name, filename, fIndex, register, embedded, copy);
+        setVariationInstance(instance, name);
     }
 
     @Override
@@ -189,6 +197,30 @@ class CTFontFile extends PrismFontFile {
       } finally {
           Reference.reachabilityFence(strike);
       }
+    }
+
+    private HashMap<Long, Float> variableAdvances;
+
+    @Override
+    public float getAdvance(int glyphCode, float ptSize) {
+        // The hmtx table holds the advances of the default instance only
+        if (getVariationInstance() == 0 || ptSize <= 0 || glyphCode == CharToGlyphMapper.INVISIBLE_GLYPH_ID) {
+            return super.getAdvance(glyphCode, ptSize);
+        }
+        return variableAdvance(glyphCode, ptSize) * ptSize;
+    }
+
+    private synchronized float variableAdvance(int glyphCode, float size) {
+        if (variableAdvances == null) {
+            variableAdvances = new HashMap<>();
+        }
+        long key = ((long) Float.floatToIntBits(getOpticalSize(size)) << 32) | (glyphCode & 0xffffffffL);
+        Float advance = variableAdvances.get(key);
+        if (advance == null) {
+            advance = getAdvanceFromPlatform(glyphCode, size) / size;
+            variableAdvances.put(key, advance);
+        }
+        return advance;
     }
 
    @Override protected float getAdvanceFromPlatform(int glyphCode, float ptSize) {
@@ -277,6 +309,18 @@ class CTFontFile extends PrismFontFile {
               }
            }
        }
+        float[] axisValues = getVariationInstance() > 0 ? getAxisValues(size) : null;
+        if (retRef != 0 && axisValues != null) {
+            long attributes = OS.CTFontDescriptorCreateWithVariation(getAxisTags(), axisValues);
+            if (attributes != 0) {
+                long instanceRef = OS.CTFontCreateCopyWithAttributes(retRef, size, matrix, attributes);
+                OS.CFRelease(attributes);
+                if (instanceRef != 0) {
+                    OS.CFRelease(retRef);
+                    retRef = instanceRef;
+                }
+            }
+        }
         return retRef;
     }
 
