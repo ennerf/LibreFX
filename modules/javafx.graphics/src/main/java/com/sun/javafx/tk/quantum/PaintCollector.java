@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010, 2018, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2010, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -176,6 +176,14 @@ final class PaintCollector implements CompletionListener {
      */
     final boolean hasDirty() {
         return hasDirty;
+    }
+
+    /**
+     * Returns whether the given scene is in the dirty scene list.
+     * This method must only be called on the FX Thread.
+     */
+    final boolean isDirty(GlassScene scene) {
+        return dirtyScenes.contains(scene);
     }
 
     private final void setDirty(boolean value) {

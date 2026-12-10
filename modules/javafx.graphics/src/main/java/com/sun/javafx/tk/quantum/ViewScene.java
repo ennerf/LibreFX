@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2008, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2008, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -26,6 +26,7 @@
 package com.sun.javafx.tk.quantum;
 
 import java.nio.ByteOrder;
+import java.util.concurrent.atomic.AtomicBoolean;
 import com.sun.glass.ui.Application;
 import com.sun.glass.ui.Cursor;
 import com.sun.glass.ui.Pixels;
@@ -49,6 +50,7 @@ class ViewScene extends GlassScene {
     private PaintRenderJob paintRenderJob;
     private ViewSceneOverlay viewSceneOverlay;
     private Parent overlayRoot;
+    private final AtomicBoolean repaintSkipped = new AtomicBoolean(false);
 
     public ViewScene(Scene scene, boolean depthBuffer, boolean msaa) {
         super(depthBuffer, msaa);
@@ -94,7 +96,12 @@ class ViewScene extends GlassScene {
             }
 
             painter.setRoot(getRoot());
-            paintRenderJob = new PaintRenderJob(this, PaintCollector.getInstance().getRendered(), painter);
+            final ViewPainter jobPainter = painter;
+            paintRenderJob = new PaintRenderJob(this, PaintCollector.getInstance().getRendered(), () -> {
+                // This frame covers every repaint requested before it starts
+                repaintSkipped.set(false);
+                jobPainter.run();
+            });
         }
     }
 
@@ -155,10 +162,24 @@ class ViewScene extends GlassScene {
             return;
         }
 
+        // Mark before checking, so that a frame ending in between repaints
+        // once more instead of losing this request
+        if (PaintCollector.getInstance().isDirty(this)) {
+            repaintSkipped.set(true);
+        }
         if (!setPainting(true)) {
+            repaintSkipped.set(false);
             Toolkit tk = Toolkit.getToolkit();
             tk.addRenderJob(paintRenderJob);
         }
+    }
+
+    @Override boolean setPainting(boolean value) {
+        boolean wasPainting = super.setPainting(value);
+        if (!value && repaintSkipped.getAndSet(false)) {
+            entireSceneNeedsRepaint();
+        }
+        return wasPainting;
     }
 
     @Override
