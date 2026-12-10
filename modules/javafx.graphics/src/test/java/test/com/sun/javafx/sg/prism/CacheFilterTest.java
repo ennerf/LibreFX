@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2013, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2013, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -25,7 +25,10 @@
 
 package test.com.sun.javafx.sg.prism;
 
+import com.sun.glass.ui.Screen;
 import com.sun.javafx.geom.RectBounds;
+import com.sun.javafx.geom.Rectangle;
+import com.sun.javafx.geom.transform.Affine2D;
 import com.sun.javafx.geom.transform.BaseTransform;
 import com.sun.javafx.geom.transform.GeneralTransform3D;
 import com.sun.javafx.geom.transform.Translate2D;
@@ -159,5 +162,23 @@ public class CacheFilterTest {
         r.setTransformedBounds(new RectBounds(10.3f, 10, 110.6f, 130.8f), false);
         CacheFilterShim.computeDirtyBounds(cf, result, BaseTransform.IDENTITY_TRANSFORM, new GeneralTransform3D());
         assertEquals(new RectBounds(0, 0, 111, 131), result);
+    }
+
+    @Test public void cacheWithScaleHintKeepsUnequalScales() {
+        NGRectangle r = new NGRectangle();
+        r.updateRectangle(0, 0, 100, 100, 0, 0);
+        r.setTransformMatrix(BaseTransform.IDENTITY_TRANSFORM);
+        r.setContentBounds(new RectBounds(0, 0, 100, 100));
+        r.setTransformedBounds(new RectBounds(0, 0, 100, 100), false);
+        TestGraphics g = new TestGraphics() {
+            private final Screen screen = new Screen(0, 32, 0, 0, 1920, 1200, 0, 0, 1920, 1200,
+                    0, 0, 1920, 1200, 96, 96, 1, 1, 1, 1);
+            @Override public Screen getAssociatedScreen() {
+                return screen;
+            }
+        };
+        g.setTransform(new Affine2D(2, 0, 0, 4, 0, 0));
+        Rectangle result = CacheFilterShim.renderAndGetCacheBounds(r, CacheHint.SCALE, g);
+        assertEquals(new Rectangle(0, 0, 200, 400), result);
     }
 }

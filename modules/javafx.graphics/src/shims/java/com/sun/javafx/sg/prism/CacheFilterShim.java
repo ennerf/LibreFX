@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2015, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2015, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -26,8 +26,12 @@
 package com.sun.javafx.sg.prism;
 
 import com.sun.javafx.geom.BaseBounds;
+import com.sun.javafx.geom.Rectangle;
 import com.sun.javafx.geom.transform.BaseTransform;
 import com.sun.javafx.geom.transform.GeneralTransform3D;
+import com.sun.prism.Graphics;
+import com.sun.scenario.effect.FilterContext;
+import com.sun.scenario.effect.ImageData;
 import javafx.scene.CacheHint;
 
 public class CacheFilterShim {
@@ -48,6 +52,23 @@ public class CacheFilterShim {
 
     public static CacheFilter getCacheFilter(NGNode node, CacheHint cacheHint) {
         return new CacheFilter(node, cacheHint);
+    }
+
+    public static Rectangle renderAndGetCacheBounds(NGNode node, CacheHint cacheHint, Graphics g) {
+        final Rectangle[] cacheBounds = new Rectangle[1];
+        CacheFilter cf = new CacheFilter(node, cacheHint) {
+            @Override
+            ImageData createImageData(FilterContext fctx, Rectangle bounds) {
+                cacheBounds[0] = new Rectangle(bounds);
+                return new ImageData(fctx, null, bounds);
+            }
+
+            @Override
+            void renderNodeToScreen(Object implGraphics) {
+            }
+        };
+        cf.render(g);
+        return cacheBounds[0];
     }
 
 }
