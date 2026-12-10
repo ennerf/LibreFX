@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2024, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -38,6 +38,7 @@ public class MTLSwapChain implements MTLRenderTarget, Presentable, GraphicsResou
     private final PresentableState pState;
     private final MTLContext pContext;
     private MTLRTTexture stableBackbuffer;
+    private long stableFrameBuffer;
     private final float pixelScaleFactorX;
     private final float pixelScaleFactorY;
     private boolean needsResize;
@@ -64,6 +65,10 @@ public class MTLSwapChain implements MTLRenderTarget, Presentable, GraphicsResou
 
         // the stableBackbuffer will be used as the render target
         if (stableBackbuffer != null && !needsResize) {
+            if (stableFrameBuffer != state.getNativeFrameBuffer()) {
+                // Glass has replaced the texture that the back buffer wraps
+                return true;
+            }
             stableBackbuffer.lock();
             if (stableBackbuffer.isSurfaceLost()) {
                 stableBackbuffer = null;
@@ -143,6 +148,7 @@ public class MTLSwapChain implements MTLRenderTarget, Presentable, GraphicsResou
             long pTex = pState.getNativeFrameBuffer();
 
             stableBackbuffer = MTLRTTexture.create(getContext(), pTex, w, h, 0);
+            stableFrameBuffer = pTex;
             if (PrismSettings.dirtyOptsEnabled) {
                 stableBackbuffer.contentsUseful();
             }
