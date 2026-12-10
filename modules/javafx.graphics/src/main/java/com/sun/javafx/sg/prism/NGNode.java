@@ -921,6 +921,25 @@ public abstract class NGNode {
     }
 
     /**
+     * Invalidates the caches of this node and its descendants that are not clean.
+     * Called after a render that does not clear the dirty flags, such as a snapshot.
+     */
+    public void invalidateDirtyCaches() {
+        if (!isClean()) {
+            invalidateCache();
+            if (this instanceof NGGroup) {
+                List<NGNode> children = ((NGGroup) this).getChildren();
+                for (NGNode child : children) {
+                    child.invalidateDirtyCaches();
+                }
+            }
+        }
+        if (getClipNode() != null) {
+            getClipNode().invalidateDirtyCaches();
+        }
+    }
+
+    /**
      * Walks down the tree clearing the "painted" bits for each node. This is only
      * called if we're drawing dirty rectangles or overdraw rectangles.
      */

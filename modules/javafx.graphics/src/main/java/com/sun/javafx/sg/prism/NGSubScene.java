@@ -114,6 +114,14 @@ public class NGSubScene extends NGNode {
     }
 
     @Override
+    public void invalidateDirtyCaches() {
+        super.invalidateDirtyCaches();
+        if (root != null) {
+            root.invalidateDirtyCaches();
+        }
+    }
+
+    @Override
     protected void visualsChanged() {
         renderSG = true;
         super.visualsChanged();

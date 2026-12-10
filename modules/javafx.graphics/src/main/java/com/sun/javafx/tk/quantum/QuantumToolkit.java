@@ -1712,6 +1712,9 @@ public final class QuantumToolkit extends Toolkit {
                         // so we can directly render it in the target image.
                         renderWholeImage(x, y, w, h, rf, pImage);
                     }
+                    if (params.root != null) {
+                        params.root.invalidateDirtyCaches();
+                    }
                     params.platformImage = pImage;
                 } catch (Throwable t) {
                     errored = true;

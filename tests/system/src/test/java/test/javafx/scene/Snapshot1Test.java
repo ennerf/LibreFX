@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2012, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -39,6 +39,7 @@ import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.SnapshotResult;
+import javafx.scene.SubScene;
 import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Rectangle;
@@ -402,6 +403,38 @@ public class Snapshot1Test extends SnapshotCommon {
         }
 
         assertEquals(1, latch.getCount());
+    }
+
+    // Verify that a snapshot does not keep a cached node from showing later changes
+    @Test
+    public void testSnapshotAfterChangeInCachedNode() {
+        Util.runAndWait(() -> {
+            Rectangle rect = new Rectangle(10, 10, Color.RED);
+            Group cached = new Group(new Group(rect));
+            cached.setCache(true);
+            tmpScene = new Scene(new Group(cached), 20, 20);
+            tmpScene.snapshot(null);
+
+            rect.setFill(Color.BLUE);
+            WritableImage img = tmpScene.snapshot(null);
+            assertEquals(Color.BLUE, img.getPixelReader().getColor(5, 5));
+        });
+    }
+
+    // Verify that a snapshot does not keep a cached node in a SubScene from showing later changes
+    @Test
+    public void testSnapshotAfterChangeInCachedNodeInSubScene() {
+        Util.runAndWait(() -> {
+            Rectangle rect = new Rectangle(10, 10, Color.RED);
+            Group cached = new Group(new Group(rect));
+            cached.setCache(true);
+            tmpScene = new Scene(new Group(new SubScene(new Group(cached), 20, 20)), 20, 20);
+            tmpScene.snapshot(null);
+
+            rect.setFill(Color.BLUE);
+            WritableImage img = tmpScene.snapshot(null);
+            assertEquals(Color.BLUE, img.getPixelReader().getColor(5, 5));
+        });
     }
 
     // Test deferred snapshot with null callback (should throw NPE)
