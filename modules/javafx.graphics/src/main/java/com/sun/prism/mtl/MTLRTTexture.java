@@ -69,7 +69,7 @@ class MTLRTTexture extends MTLTexture<MTLTextureData>
 
         // pixels array contains all 0s by default
         // Initialize native texture to clear color (0,0,0,0) using pixels
-        nInitRTT(nTexPtr, pixels);
+        nInitRTT(nTexPtr, pixels, rttWidth, rttHeight);
     }
 
     static MTLRTTexture create(MTLContext context,
@@ -193,7 +193,7 @@ class MTLRTTexture extends MTLTexture<MTLTextureData>
     private static native void nReadPixels(long nativeHandle, int[] pixBuffer);
     private static native void nReadPixelsFromRTT(long nativeHandle, IntBuffer pixBuffer);
     private static native long nGetPixelDataPtr(long nativeHandle);
-    private static native void nInitRTT(long pTex, int[] pix);
+    private static native void nInitRTT(long pTex, int[] pix, int width, int height);
     private static native boolean nReadPixelsByte(long nativeHandle,
                                                     Buffer pixels, byte[] arr, int length,
                                                     int contentWidth, int contentHeight);

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2021, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -134,13 +134,15 @@
 }
 
 - (void) initRTT:(int*)arr
+           width:(int)w
+          height:(int)h
 {
     id<MTLTexture> tex = [self getTexture];
-    MTLRegion region = {{0, 0, 0}, {tex.width, tex.height, 1}};
+    MTLRegion region = {{0, 0, 0}, {MIN(tex.width, (NSUInteger)w), MIN(tex.height, (NSUInteger)h), 1}};
     [tex replaceRegion:region
            mipmapLevel:0
              withBytes:arr
-           bytesPerRow:tex.width * 4];
+           bytesPerRow:w * 4];
 }
 
 - (void) readPixels:(int*)pDst
@@ -280,17 +282,17 @@ JNIEXPORT jlong JNICALL Java_com_sun_prism_mtl_MTLRTTexture_nCreateRT2
 /*
  * Class:     com_sun_prism_mtl_MTLRTTexture
  * Method:    nInitRTT
- * Signature: (J[I)V
+ * Signature: (J[III)V
  */
 // This method initializes underlying native MTLTexture with passed in pixData
 // This texure replaceRegion is executed on CPU
 JNIEXPORT void JNICALL Java_com_sun_prism_mtl_MTLRTTexture_nInitRTT
-    (JNIEnv *env, jclass class, jlong jTexPtr, jintArray pixData)
+    (JNIEnv *env, jclass class, jlong jTexPtr, jintArray pixData, jint width, jint height)
 {
     MetalRTTexture* rtt = (MetalRTTexture*) jlong_to_ptr(jTexPtr);
     int* arr = (*env)->GetIntArrayElements(env, pixData, NULL);
 
-    [rtt initRTT:arr];
+    [rtt initRTT:arr width:width height:height];
 
     (*env)->ReleaseIntArrayElements(env, pixData, arr, 0);
 }
