@@ -66,10 +66,14 @@ class CTFontFile extends PrismFontFile {
 
     private long ctFontRef = 0;
     CTFontFile(String name, String filename, int fIndex, long fontRef) throws Exception {
-        super(name, filename, fIndex, false, false, false);
+        super(name, filename, Math.max(fIndex, 0), false, false, false);
 
         if (fontRef == 0) {
            throw new InternalError("Zero fontref");
+        }
+        // An instance of a variable font matches no face of the file by name
+        if (fIndex == -1) {
+            fullName = name;
         }
         ctFontRef = fontRef;
         Disposer.addRecord(this, new SelfDisposerRecord(ctFontRef));
