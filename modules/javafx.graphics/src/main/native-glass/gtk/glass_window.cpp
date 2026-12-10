@@ -32,6 +32,7 @@
 #include <com_sun_glass_events_ViewEvent.h>
 #include <com_sun_glass_events_MouseEvent.h>
 #include <com_sun_glass_events_KeyEvent.h>
+#include <com_sun_glass_events_TouchEvent.h>
 #include <com_sun_glass_ui_Window_Level.h>
 #include <com_sun_glass_ui_gtk_GtkWindow.h>
 
@@ -171,7 +172,7 @@ WindowContext::WindowContext(jobject _jwindow, WindowContext* _owner, long _scre
     GdkVisual* visual = find_best_visual();
     gtk_widget_set_visual(gtk_widget, visual);
 
-    gtk_widget_set_events(gtk_widget, GDK_FILTERED_EVENTS_MASK);
+    gtk_widget_set_events(gtk_widget, GDK_ALL_EVENTS_MASK);
     gtk_widget_set_app_paintable(gtk_widget, true);
 
     glass_configure_window_transparency(gtk_widget, frame_type == TRANSPARENT);
@@ -555,7 +556,7 @@ void WindowContext::process_mouse_button(GdkEventButton* event, bool synthesized
     }
 }
 
-void WindowContext::process_mouse_motion(GdkEventMotion *event) {
+void WindowContext::process_mouse_motion(GdkEventMotion *event, bool synthesized) {
     jint glass_modifier = gdk_modifier_mask_to_glass(event->state);
     jint isDrag = glass_modifier & (
             com_sun_glass_events_KeyEvent_MODIFIER_BUTTON_PRIMARY |
@@ -594,7 +595,7 @@ void WindowContext::process_mouse_motion(GdkEventMotion *event) {
                 (jint) event->x_root, (jint) event->y_root,
                 glass_modifier,
                 JNI_FALSE,
-                JNI_FALSE);
+                synthesized);
         CHECK_JNI_EXCEPTION(mainEnv)
     }
 }
@@ -668,6 +669,126 @@ void WindowContext::process_mouse_cross(GdkEventCrossing *event) {
                     JNI_FALSE);
             CHECK_JNI_EXCEPTION(mainEnv)
         }
+    }
+}
+
+void WindowContext::process_touch(GdkEventTouch *event) {
+    LOG(INPUT, log_id, "touch: type=%d sequence=%p at (%d,%d)\n",
+              event->type, event->sequence, (int)event->x, (int)event->y);
+    auto touch = std::find_if(touches.begin(), touches.end(),
+            [event](const TouchPoint& t) { return t.sequence == event->sequence; });
+    if (event->type == GDK_TOUCH_BEGIN) {
+        if (touch == touches.end()) {
+            touch = touches.insert(touches.end(), TouchPoint{event->sequence, {}, {}});
+        }
+    } else if (touch == touches.end()) {
+        return;
+    }
+
+    Rectangle shadow = shadow_extents.get();
+    Point position = {(int) event->x - shadow.x, (int) event->y - shadow.y};
+    Point root = {(int) event->x_root, (int) event->y_root};
+    touch->position = position;
+    touch->root = root;
+
+    jint type = com_sun_glass_events_TouchEvent_TOUCH_RELEASED;
+    if (event->type == GDK_TOUCH_BEGIN) {
+        type = com_sun_glass_events_TouchEvent_TOUCH_PRESSED;
+    } else if (event->type == GDK_TOUCH_UPDATE) {
+        type = com_sun_glass_events_TouchEvent_TOUCH_MOVED;
+    }
+
+    std::vector<TouchPoint> points = touches;
+    if (type == com_sun_glass_events_TouchEvent_TOUCH_RELEASED) {
+        touches.erase(touch);
+    }
+
+    if (!jview) {
+        return;
+    }
+
+    jint modifiers = gdk_modifier_mask_to_glass(event->state & ~MOUSE_BUTTONS_MASK);
+    mainEnv->CallVoidMethod(jview, jViewNotifyBeginTouchEvent, modifiers, JNI_TRUE, (jint) points.size());
+    CHECK_JNI_EXCEPTION(mainEnv)
+    for (const TouchPoint& point : points) {
+        mainEnv->CallVoidMethod(jview, jViewNotifyNextTouchEvent,
+                point.sequence == event->sequence ? type : com_sun_glass_events_TouchEvent_TOUCH_STILL,
+                PTR_TO_JLONG(point.sequence),
+                point.position.x, point.position.y,
+                point.root.x, point.root.y);
+        CHECK_JNI_EXCEPTION(mainEnv)
+    }
+    mainEnv->CallVoidMethod(jview, jViewNotifyEndTouchEvent);
+    CHECK_JNI_EXCEPTION(mainEnv)
+
+    // With touch selected, GDK no longer turns the touch that emulates the pointer into button events
+    if (!event->emulating_pointer || !jview) {
+        return;
+    }
+
+    if (type == com_sun_glass_events_TouchEvent_TOUCH_PRESSED && !is_mouse_entered) {
+        is_mouse_entered = true;
+        mainEnv->CallVoidMethod(jview, jViewNotifyMouse,
+                com_sun_glass_events_MouseEvent_ENTER,
+                com_sun_glass_events_MouseEvent_BUTTON_NONE,
+                position.x, position.y,
+                root.x, root.y,
+                modifiers,
+                JNI_FALSE,
+                JNI_TRUE);
+        CHECK_JNI_EXCEPTION(mainEnv)
+    }
+
+    guint state = event->state & ~MOUSE_BUTTONS_MASK;
+    if (type == com_sun_glass_events_TouchEvent_TOUCH_MOVED) {
+        GdkEventMotion motion = {};
+        motion.type = GDK_MOTION_NOTIFY;
+        motion.window = event->window;
+        motion.time = event->time;
+        motion.x = event->x;
+        motion.y = event->y;
+        motion.state = state | GDK_BUTTON1_MASK;
+        motion.device = event->device;
+        motion.x_root = event->x_root;
+        motion.y_root = event->y_root;
+        process_mouse_motion(&motion, true);
+        return;
+    }
+
+    bool press = type == com_sun_glass_events_TouchEvent_TOUCH_PRESSED;
+    GdkEventButton button = {};
+    button.type = press ? GDK_BUTTON_PRESS : GDK_BUTTON_RELEASE;
+    button.window = event->window;
+    button.time = event->time;
+    button.x = event->x;
+    button.y = event->y;
+    button.state = press ? state : state | GDK_BUTTON1_MASK;
+    button.button = 1;
+    button.device = event->device;
+    button.x_root = event->x_root;
+    button.y_root = event->y_root;
+    if (event->type == GDK_TOUCH_CANCEL) {
+        button.x_root = event->x_root - event->x + shadow.x - 1;
+        button.y_root = event->y_root - event->y + shadow.y - 1;
+        button.x = shadow.x - 1;
+        button.y = shadow.y - 1;
+    }
+    process_mouse_button(&button, true);
+    if (press) {
+        return;
+    }
+
+    if (jview && is_mouse_entered) {
+        is_mouse_entered = false;
+        mainEnv->CallVoidMethod(jview, jViewNotifyMouse,
+                com_sun_glass_events_MouseEvent_EXIT,
+                com_sun_glass_events_MouseEvent_BUTTON_NONE,
+                (jint) button.x - shadow.x, (jint) button.y - shadow.y,
+                (jint) button.x_root, (jint) button.y_root,
+                modifiers,
+                JNI_FALSE,
+                JNI_TRUE);
+        CHECK_JNI_EXCEPTION(mainEnv)
     }
 }
 
@@ -2001,7 +2122,7 @@ void WindowContextExtended::process_mouse_button(GdkEventButton* event, bool syn
     // Non-EXTENDED or full-screen windows don't have additional behaviors, so we delegate
     // directly to the base implementation.
     if (is_fullscreen() || jwindow == nullptr) {
-        WindowContext::process_mouse_button(event);
+        WindowContext::process_mouse_button(event, synthesized);
         return;
     }
 
@@ -2058,7 +2179,7 @@ void WindowContextExtended::process_mouse_button(GdkEventButton* event, bool syn
     }
 
     // Call the base implementation for client area events.
-    WindowContext::process_mouse_button(event);
+    WindowContext::process_mouse_button(event, synthesized);
 }
 
 void WindowContextExtended::process_mouse_cross(GdkEventCrossing* event) {
@@ -2087,7 +2208,7 @@ void WindowContextExtended::process_mouse_cross(GdkEventCrossing* event) {
  * of the internal resize border. Note that a full-screen window or maximized window has no
  * resize border.
  */
-void WindowContextExtended::process_mouse_motion(GdkEventMotion* event) {
+void WindowContextExtended::process_mouse_motion(GdkEventMotion* event, bool synthesized) {
     if (drag_press && (event->state & GDK_BUTTON1_MASK)) {
         drag_press = false;
         gtk_window_begin_move_drag(get_gtk_window(), 1, event->x_root, event->y_root, event->time);
@@ -2119,7 +2240,7 @@ void WindowContextExtended::process_mouse_motion(GdkEventMotion* event) {
         }
 
         set_cursor_override(nullptr);
-        WindowContext::process_mouse_motion(event);
+        WindowContext::process_mouse_motion(event, synthesized);
         return;
     }
 
@@ -2129,7 +2250,7 @@ void WindowContextExtended::process_mouse_motion(GdkEventMotion* event) {
 
     if (edge == GDK_WINDOW_EDGE_NORTH && y >= 0 && hitTestResult == com_sun_glass_ui_gtk_GtkWindow_HT_CLIENT) {
         set_cursor_override(nullptr);
-        WindowContext::process_mouse_motion(event);
+        WindowContext::process_mouse_motion(event, synthesized);
         return;
     }
 
@@ -2150,7 +2271,7 @@ void WindowContextExtended::process_mouse_motion(GdkEventMotion* event) {
 
     // If the cursor is not on a resize border, call the base handler.
     if (cursor == nullptr) {
-        WindowContext::process_mouse_motion(event);
+        WindowContext::process_mouse_motion(event, synthesized);
         return;
     }
 

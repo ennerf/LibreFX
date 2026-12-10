@@ -41,9 +41,6 @@
 #define GDK_TOUCH_MASK (1 << 22)
 #endif
 
-#define GDK_FILTERED_EVENTS_MASK static_cast<GdkEventMask>(GDK_ALL_EVENTS_MASK \
-                & ~GDK_TOUCH_MASK)
-
 #define ALPHA_CHANNEL_ERROR_MSG \
     "Cannot create a transparent stage because the screen does not support an alpha channel " \
     "without enabling the XComposite extension.\n"
@@ -173,6 +170,9 @@ private:
     extern jmethodID jViewNotifyInputMethodCandidateRelativePosRequest; //com.sun.glass.ui.gtk.GtkView#notifyInputMethodCandidateRelativePosRequest (I)[D
 
     extern jmethodID jViewNotifyMenu; //com.sun.glass.ui.View#notifyMenu (IIIIZ)V
+    extern jmethodID jViewNotifyBeginTouchEvent; //com.sun.glass.ui.View#notifyBeginTouchEvent (IZI)V
+    extern jmethodID jViewNotifyNextTouchEvent; //com.sun.glass.ui.View#notifyNextTouchEvent (IJIIII)V
+    extern jmethodID jViewNotifyEndTouchEvent; //com.sun.glass.ui.View#notifyEndTouchEvent ()V
     extern jfieldID  jViewPtr; //com.sun.glass.ui.View.ptr
 
     extern jmethodID jWindowNotifyResize; // com.sun.glass.ui.Window#notifyResize (III)V

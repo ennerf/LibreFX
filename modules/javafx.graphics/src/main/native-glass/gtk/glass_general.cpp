@@ -89,6 +89,9 @@ jmethodID jViewNotifyScroll;
 jmethodID jViewNotifyInputMethodLinux;
 jmethodID jViewNotifyInputMethodCandidateRelativePosRequest;
 jmethodID jViewNotifyMenu;
+jmethodID jViewNotifyBeginTouchEvent;
+jmethodID jViewNotifyNextTouchEvent;
+jmethodID jViewNotifyEndTouchEvent;
 jfieldID  jViewPtr;
 
 jmethodID jWindowNotifyResize;
@@ -254,6 +257,12 @@ JNI_OnLoad(JavaVM *jvm, void *reserved)
     jViewNotifyScroll = env->GetMethodID(clazz, "notifyScroll", "(IIIIDDIIIIIDD)V");
     if (env->ExceptionCheck()) return JNI_ERR;
     jViewNotifyMenu = env->GetMethodID(clazz, "notifyMenu", "(IIIIZ)V");
+    if (env->ExceptionCheck()) return JNI_ERR;
+    jViewNotifyBeginTouchEvent = env->GetMethodID(clazz, "notifyBeginTouchEvent", "(IZI)V");
+    if (env->ExceptionCheck()) return JNI_ERR;
+    jViewNotifyNextTouchEvent = env->GetMethodID(clazz, "notifyNextTouchEvent", "(IJIIII)V");
+    if (env->ExceptionCheck()) return JNI_ERR;
+    jViewNotifyEndTouchEvent = env->GetMethodID(clazz, "notifyEndTouchEvent", "()V");
     if (env->ExceptionCheck()) return JNI_ERR;
     jViewPtr = env->GetFieldID(clazz, "ptr", "J");
     if (env->ExceptionCheck()) return JNI_ERR;

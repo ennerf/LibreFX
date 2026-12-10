@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2011, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -462,6 +462,8 @@ bool is_window_enabled_for_event(GdkWindow * window, WindowContext *ctx, gint ev
         case GDK_DAMAGE:
         case GDK_WINDOW_STATE:
         case GDK_FOCUS_CHANGE:
+        case GDK_TOUCH_END:
+        case GDK_TOUCH_CANCEL:
             return TRUE;
             break;
     }//switch
@@ -532,6 +534,12 @@ static void process_events(GdkEvent* event, gpointer data)
                     break;
                 case GDK_SCROLL:
                     ctx->process_mouse_scroll(&event->scroll);
+                    break;
+                case GDK_TOUCH_BEGIN:
+                case GDK_TOUCH_UPDATE:
+                case GDK_TOUCH_END:
+                case GDK_TOUCH_CANCEL:
+                    ctx->process_touch(&event->touch);
                     break;
                 case GDK_ENTER_NOTIFY:
                 case GDK_LEAVE_NOTIFY:

@@ -37,6 +37,7 @@
 #include <jni.h>
 #include <set>
 #include <string>
+#include <vector>
 #include <optional>
 
 #include "DeletedMemDebug.h"
@@ -178,6 +179,12 @@ struct Point {
     bool operator==(const Point& other) const {
         return !(*this != other);
     }
+};
+
+struct TouchPoint {
+    GdkEventSequence* sequence;
+    Point position;
+    Point root;
 };
 
 struct OptionalAxisPoint {
@@ -332,6 +339,7 @@ class WindowContext: public DeletedMemDebug<0xCC> {
     BoundsType height_type{BOUNDSTYPE_UNKNOWN};
     GdkRGBA background_color = {1, 1, 1, 1};
     bool is_enabled{true};
+    std::vector<TouchPoint> touches;
 
     /*
      * sm_grab_window points to WindowContext holding a mouse grab.
@@ -407,9 +415,10 @@ public:
     void process_expose(GdkEventExpose*);
     void process_focus(GdkEventFocus*);
     virtual void process_mouse_button(GdkEventButton*, bool synthesized = false);
-    virtual void process_mouse_motion(GdkEventMotion*);
+    virtual void process_mouse_motion(GdkEventMotion*, bool synthesized = false);
     void process_mouse_scroll(GdkEventScroll*);
     virtual void process_mouse_cross(GdkEventCrossing*);
+    void process_touch(GdkEventTouch*);
     void process_key(GdkEventKey*);
     void process_state(GdkEventWindowState*);
     void process_property_notify(GdkEventProperty*);
@@ -500,7 +509,7 @@ public:
                           GdkWMFunction wmf);
 
     void process_mouse_button(GdkEventButton*, bool synthesized = false) override;
-    void process_mouse_motion(GdkEventMotion*) override;
+    void process_mouse_motion(GdkEventMotion*, bool synthesized = false) override;
     void process_mouse_cross(GdkEventCrossing*) override;
 
 private:
