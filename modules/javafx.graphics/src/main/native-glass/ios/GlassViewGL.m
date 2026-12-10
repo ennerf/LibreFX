@@ -70,6 +70,7 @@ static EAGLContext * ctx = nil;
         [self setContentMode:UIViewContentModeTopLeft];
 
         CAEAGLLayer * layer = (CAEAGLLayer*) self.layer;
+        eaglLayer = layer;
 
         layer.opaque = NO;
 
@@ -339,15 +340,6 @@ static EAGLContext * ctx = nil;
 // Called by the client whenever it draws (View.lock()->Pen.begin()->here)
 - (void)begin
 {
-    if ([[NSThread currentThread] isMainThread] == YES) {
-        [self _begin];
-    } else {
-        [self performSelectorOnMainThread:@selector(_begin) withObject:nil waitUntilDone:YES];
-    }
-}
-
-- (void)_begin
-{
     // assert([EAGLContext currentContext] == clientContext);
     if ([EAGLContext currentContext] != clientContext) {
         [EAGLContext setCurrentContext:clientContext];
@@ -372,7 +364,7 @@ static EAGLContext * ctx = nil;
         glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_WIDTH, &width);
         glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_HEIGHT, &height);
 
-        CAEAGLLayer * layer = (CAEAGLLayer*) self.layer;
+        CAEAGLLayer * layer = eaglLayer;
 
         if ((layer.bounds.size.width * layer.contentsScale) != width ||
             (layer.bounds.size.height * layer.contentsScale) != height) {
