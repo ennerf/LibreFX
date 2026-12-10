@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2012, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -430,8 +430,12 @@ public class TextRun implements GlyphList {
         float runX = 0;
         for (int i = 0; i < glyphCount; i++) {
             float advance = getAdvance(i);
+            int charOffset = getCharOffset(i);
+            int end = i + 1;
+            while (end < glyphCount && getCharOffset(end) == charOffset) {
+                advance += getAdvance(end++);
+            }
             if (runX + advance >= x) {
-                //TODO handle clusters
                 if (x - runX > advance / 2) {
                     trailing.set(ltr ? true : false);
                 } else {
@@ -440,6 +444,7 @@ public class TextRun implements GlyphList {
                 return i;
             }
             runX += advance;
+            i = end - 1;
         }
         trailing.set(ltr ? true : false);
         return Math.max(0, glyphCount - 1);
