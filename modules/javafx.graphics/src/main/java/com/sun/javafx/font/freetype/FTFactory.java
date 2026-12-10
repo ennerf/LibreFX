@@ -95,6 +95,9 @@ public class FTFactory extends PrismFontFactory {
 
     @Override
     public GlyphLayout createGlyphLayout() {
+        if (isAndroid) {
+            return new FTStubGlyphLayout();
+        }
         return new HBGlyphLayout();
     }
 
