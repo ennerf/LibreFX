@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2020, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2020, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -69,6 +69,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.Skin;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TableColumn;
@@ -1292,6 +1293,19 @@ public class SkinCleanupTest {
     }
 
 //--------------- TextInputControl
+
+    /**
+     * NPE from font metrics listener of a disposed skin
+     */
+    @Test
+    public void testTextInputFontChangeAfterReplaceSkin() {
+        TextArea area = new TextArea("some text");
+        installDefaultSkin(area);
+        Skin<?> oldSkin = area.getSkin();
+        replaceSkin(area);
+        area.setFont(new Font(30));
+        assertNull(oldSkin.getSkinnable());
+    }
 
     /**
      * NPE from inputMethodRequests installed by TextInputControlSkin

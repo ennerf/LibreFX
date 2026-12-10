@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2011, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -51,7 +51,6 @@ import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.value.ObservableBooleanValue;
-import javafx.beans.value.ObservableObjectValue;
 import javafx.collections.ObservableList;
 import javafx.css.CssMetaData;
 import javafx.css.Styleable;
@@ -168,7 +167,7 @@ public abstract class TextInputControlSkin<T extends TextInputControl> extends S
      *
      **************************************************************************/
 
-    final ObservableObjectValue<FontMetrics> fontMetrics;
+    final ObjectBinding<FontMetrics> fontMetrics;
     private ObservableBooleanValue caretVisible;
     private CaretBlinking caretBlinking = new CaretBlinking(blinkProperty());
 
@@ -212,6 +211,9 @@ public abstract class TextInputControlSkin<T extends TextInputControl> extends S
 
         fontMetrics = new ObjectBinding<>() {
             { bind(control.fontProperty()); }
+            @Override public void dispose() {
+                unbind(control.fontProperty());
+            }
             @Override protected FontMetrics computeValue() {
                 invalidateMetrics();
                 return Toolkit.getToolkit().getFontLoader().getFontMetrics(control.getFont());
@@ -412,6 +414,8 @@ public abstract class TextInputControlSkin<T extends TextInputControl> extends S
         if (getSkinnable().getOnInputMethodTextChanged() == inputMethodTextChangedHandler) {
             getSkinnable().setOnInputMethodTextChanged(null);
         }
+
+        fontMetrics.dispose();
 
         super.dispose();
     }
