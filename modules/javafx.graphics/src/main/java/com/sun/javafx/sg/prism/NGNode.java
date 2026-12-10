@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2011, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -45,6 +45,7 @@ import com.sun.prism.Graphics;
 import com.sun.prism.GraphicsPipeline;
 import com.sun.prism.RTTexture;
 import com.sun.prism.ReadbackGraphics;
+import com.sun.prism.impl.BaseGraphics;
 import com.sun.prism.impl.PrismSettings;
 import com.sun.scenario.effect.Blend;
 import com.sun.scenario.effect.Effect;
@@ -1949,10 +1950,30 @@ public abstract class NGNode {
         // If it isn't visible, then punt
         if (!visible || opacity == 0f) return;
 
+        // Without culling bits, as on a full repaint, nothing else culls
+        // the nodes outside of the clip
+        if (!g.hasPreCullingBits() && isOutsideClip(g)) return;
+
         // We know that we are going to render this node, so we call the
         // doRender method, which subclasses implement to do the actual
         // rendering work.
         doRender(g);
+    }
+
+    private boolean isOutsideClip(Graphics g) {
+        final Rectangle clip = g.getClipRectNoClone();
+        final BaseTransform tx = g.getTransformNoClone();
+        // The transform leaves out the projection of a perspective camera
+        if (clip == null || !tx.is2D() || !(g instanceof BaseGraphics bg) ||
+                bg.getCameraNoClone() instanceof NGPerspectiveCamera) {
+            return false;
+        }
+        final BaseBounds bounds = getCompleteBounds(TEMP_RECT_BOUNDS, tx);
+        if (bounds.getBoundsType() != BaseBounds.BoundsType.RECTANGLE || bounds.isEmpty()) {
+            return false;
+        }
+        return bounds.getMaxX() <= clip.x || bounds.getMinX() >= clip.x + clip.width ||
+                bounds.getMaxY() <= clip.y || bounds.getMinY() >= clip.y + clip.height;
     }
 
     /**

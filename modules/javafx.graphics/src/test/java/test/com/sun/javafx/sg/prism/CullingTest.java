@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2011, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -27,6 +27,7 @@ package test.com.sun.javafx.sg.prism;
 
 import com.sun.javafx.geom.DirtyRegionContainer;
 import com.sun.javafx.geom.RectBounds;
+import com.sun.javafx.geom.Rectangle;
 import com.sun.javafx.geom.transform.BaseTransform;
 import com.sun.javafx.geom.transform.GeneralTransform3D;
 import com.sun.javafx.sg.prism.NGGroup;
@@ -35,6 +36,8 @@ import com.sun.javafx.sg.prism.NGNodeShim;
 
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class CullingTest extends NGTestBase {
 
@@ -232,5 +235,36 @@ public class CullingTest extends NGTestBase {
 
         assertEquals(2 | (1 << 2), NGNodeShim.cullingBits(gbn));
         assertEquals(1 << 2, NGNodeShim.cullingBits(bn1));
+    }
+
+    @Test
+    public void test_fullRepaint_skipsNodesOutsideClip() {
+        TestNGRectangle inside = createRectangle(10, 10, 50, 50);
+        TestNGRectangle outside = createRectangle(10, 200, 50, 50);
+        TestNGRectangle overlapping = createRectangle(80, 80, 50, 50);
+        NGNode root = createGroup(inside, outside, overlapping);
+
+        TestGraphics g = new TestGraphics(300, 300);
+        g.setClipRect(new Rectangle(0, 0, 100, 100));
+        root.render(g);
+
+        assertTrue(inside.rendered());
+        assertFalse(outside.rendered());
+        assertTrue(overlapping.rendered());
+    }
+
+    @Test
+    public void test_fullRepaint_cullsInDeviceSpace() {
+        TestNGRectangle inside = createRectangle(10, 200, 50, 50);
+        TestNGRectangle outside = createRectangle(10, 10, 50, 50);
+        NGNode root = createGroup(inside, outside);
+
+        TestGraphics g = new TestGraphics(300, 300);
+        g.setClipRect(new Rectangle(0, 0, 100, 100));
+        g.translate(0, -180);
+        root.render(g);
+
+        assertTrue(inside.rendered());
+        assertFalse(outside.rendered());
     }
 }
