@@ -62,6 +62,7 @@ class ES2Context extends BaseShaderContext {
     private final GLContext glContext;
     private final GLDrawable dummyGLDrawable;
     private final GLPixelFormat pixelFormat;
+    private final boolean tileBasedGPU;
     private State state;
     private int quadIndices;
     // The drawable that is current to the glContext
@@ -86,6 +87,7 @@ class ES2Context extends BaseShaderContext {
         glContext = glF.createGLContext(dummyGLDrawable, pixelFormat,
                 glF.getShareContext(), PrismSettings.isVsyncEnabled);
         makeCurrent(dummyGLDrawable);
+        tileBasedGPU = glF.isTileBasedGPU();
 
         glContext.enableVertexAttributes();
         quadIndices = genQuadsIndexBuffer(NUM_QUADS);
@@ -132,6 +134,13 @@ class ES2Context extends BaseShaderContext {
 
     GLContext getGLContext() {
         return glContext;
+    }
+
+    @Override
+    protected boolean rotatesMaskTextures() {
+        // tile-based GPUs wait for the queued draws that read a texture
+        // before they update it
+        return tileBasedGPU;
     }
 
     GLPixelFormat getPixelFormat() {

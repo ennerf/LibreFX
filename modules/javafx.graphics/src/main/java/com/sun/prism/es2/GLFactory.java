@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2012, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -38,6 +38,11 @@ abstract class GLFactory {
     private static native String nGetGLVersion(long nativeCtxInfo);
 
     private static final GLFactory platformFactory;
+
+    private static final String[] TILE_BASED_GPUS = {
+        "adreno", "apple", "broadcom", "freedreno", "imagination", "mali",
+        "powervr", "qualcomm", "v3d", "videocore"
+    };
 
     /* Note: We are only storing the string information of a driver in this
      * object. We are assuming a system with a single or homogeneous GPUs.
@@ -141,6 +146,24 @@ abstract class GLFactory {
 
     private boolean inRejectList(GLGPUInfo gpuInfo) {
         return matches(gpuInfo, getRejectList());
+    }
+
+    // GPUs that render in tiles: Android and iOS devices, Raspberry Pi and
+    // other ARM boards, Apple silicon
+    boolean isTileBasedGPU() {
+        if (PlatformUtil.isAndroid() || PlatformUtil.isIOS()) {
+            return true;
+        }
+        if (PlatformUtil.isMac()) {
+            return false;
+        }
+        GLGPUInfo gpuInfo = readGPUInfo(nativeCtxInfo);
+        for (String name : TILE_BASED_GPUS) {
+            if (gpuInfo.vendor.contains(name) || gpuInfo.model.contains(name)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     boolean isQualified(long nativeCtxInfo) {

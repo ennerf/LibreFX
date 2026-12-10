@@ -257,6 +257,7 @@ class ES2SwapChain implements ES2RenderTarget, Presentable, GraphicsResource {
     public boolean present() {
         boolean presented = drawable.swapBuffers(context.getGLContext());
         context.invalidateCurrentDrawable();  // no OpenGL call, just invalidating the drawable
+        context.restartMaskTextures();
         return presented;
     }
 
