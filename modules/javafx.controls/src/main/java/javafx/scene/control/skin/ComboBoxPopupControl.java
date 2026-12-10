@@ -57,6 +57,7 @@ import com.sun.javafx.scene.traversal.Algorithm;
 import com.sun.javafx.scene.traversal.Direction;
 import com.sun.javafx.scene.traversal.ParentTraversalEngine;
 import com.sun.javafx.scene.traversal.TraversalContext;
+import com.sun.javafx.stage.PopupWindowHelper;
 import com.sun.javafx.tk.Toolkit;
 
 /**
@@ -439,6 +440,7 @@ public abstract class ComboBoxPopupControl<T> extends ComboBoxBaseSkin<T> {
         }
 
         final PopupControl _popup = getPopup();
+        PopupWindowHelper.applyStylesheetFromOwner(_popup, comboBoxBase.getScene().getWindow());
         _popup.getScene().setNodeOrientation(getSkinnable().getEffectiveNodeOrientation());
 
 

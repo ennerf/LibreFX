@@ -35,11 +35,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static test.com.sun.javafx.scene.control.infrastructure.ControlTestUtils.assertStyleClassContains;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
@@ -2732,5 +2737,31 @@ public class ComboBoxTest {
         assertEquals("B", comboBox.getSelectionModel().getSelectedItem());
         mouse.fireMousePressAndRelease();
         assertEquals("B", comboBox.getSelectionModel().getSelectedItem());
+    }
+
+    @Test
+    public void testFirstShowStylesPopupWithOwnerUserAgentStylesheet() {
+        comboBox.getItems().addAll("a", "b");
+        Scene scene = new Scene(new VBox(comboBox));
+        String css = ".root { -fx-font-size: 12; }";
+        scene.setUserAgentStylesheet("data:base64," + Base64.getEncoder().encodeToString(css.getBytes(StandardCharsets.UTF_8)));
+        Stage stage = new Stage();
+        stage.setScene(scene);
+        stage.show();
+        List<String> warnings = new ArrayList<>();
+        Handler handler = new Handler() {
+            @Override public void publish(LogRecord record) { warnings.add(record.getMessage()); }
+            @Override public void flush() {}
+            @Override public void close() {}
+        };
+        Logger logger = Logger.getLogger("javafx.css");
+        logger.addHandler(handler);
+        try {
+            comboBox.show();
+            assertEquals(List.of(), warnings);
+        } finally {
+            logger.removeHandler(handler);
+            stage.hide();
+        }
     }
 }
