@@ -79,6 +79,7 @@ class OS {
     static final native void CFDictionaryAddValue(long theDict, long key, long value);
     static final native long CFDictionaryCreateMutable(long allocator, long capacity, long keyCallBacks, long valueCallBacks);
     static final native long CFDictionaryGetValue(long theDict, long key);
+    static final native boolean CFEqual(long cf1, long cf2);
     static final native void CFRetain(long cf);
     static final native void CFRelease(long cf);
     static final native long CFStringCreateWithCharacters(long alloc, char[] chars, long numChars);

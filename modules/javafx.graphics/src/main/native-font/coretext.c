@@ -383,6 +383,12 @@ JNIEXPORT void JNICALL OS_NATIVE(CFRetain)
     CFRetain((CFTypeRef)arg0);
 }
 
+JNIEXPORT jboolean JNICALL OS_NATIVE(CFEqual)
+    (JNIEnv *env, jclass that, jlong arg0, jlong arg1)
+{
+    return (jboolean)CFEqual((CFTypeRef)arg0, (CFTypeRef)arg1);
+}
+
 JNIEXPORT jlong JNICALL OS_NATIVE(CTFontCreateCopyWithAttributes)
     (JNIEnv *env, jclass that, jlong ctfont, jdouble size, jobject matrix, jlong attributes)
 {

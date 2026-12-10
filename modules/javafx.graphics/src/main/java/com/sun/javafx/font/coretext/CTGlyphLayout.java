@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2013, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2013, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -68,11 +68,12 @@ class CTGlyphLayout extends GlyphLayout {
         return lineRef;
     }
 
-    private int getFontSlot(long runRef, CompositeFontResource fr, String name, int slot) {
+    private int getFontSlot(long runRef, long fontRef, CompositeFontResource fr, String name, int slot) {
         long runAttrs = OS.CTRunGetAttributes(runRef);
         if (runAttrs == 0) return -1;
         long actualFont = OS.CFDictionaryGetValue(runAttrs, OS.kCTFontAttributeName());
         if (actualFont == 0) return -1;
+        if (OS.CFEqual(actualFont, fontRef)) return slot;
 
         /* Use the display name from the kCTFontDisplayNameAttribute attribute
          * instead of CTFontCopyDisplayName() to avoid localized names*/
@@ -141,7 +142,7 @@ class CTGlyphLayout extends GlyphLayout {
             for (int i = 0; i < runCount; i++) {
                 long runRef = OS.CFArrayGetValueAtIndex(runs, i);
                 if (runRef == 0) continue;
-                int slot = getFontSlot(runRef, composite, fontName, baseSlot);
+                int slot = getFontSlot(runRef, fontRef, composite, fontName, baseSlot);
                 if (slot != -1) {
                     glyphStart += OS.CTRunGetGlyphs(runRef, slot << 24, glyphStart, glyphs);
                 } else {
