@@ -27,6 +27,8 @@ package com.sun.javafx.font.coretext;
 
 import java.lang.ref.Reference;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import com.sun.javafx.font.CharToGlyphMapper;
 import com.sun.javafx.font.Disposer;
@@ -201,7 +203,8 @@ class CTFontFile extends PrismFontFile {
       }
     }
 
-    private HashMap<Long, Float> variableAdvances;
+    private static final int MAX_ADVANCE_SIZES = 16;
+    private LinkedHashMap<Float, HashMap<Integer, Float>> variableAdvances;
 
     private boolean isInstance() {
         return unmatchedInstance || getVariationInstance() > 0;
@@ -209,22 +212,28 @@ class CTFontFile extends PrismFontFile {
 
     @Override
     public float getAdvance(int glyphCode, float ptSize) {
-        // The hmtx table holds the advances of the default instance only
-        if (!isInstance() || ptSize <= 0 || glyphCode == CharToGlyphMapper.INVISIBLE_GLYPH_ID) {
+        // The hmtx table holds the advances of the default instance without the tracking per size
+        if ((!isInstance() && !(PrismFontFactory.isIOS && getAxisTags().length > 0))
+                || ptSize <= 0 || glyphCode == CharToGlyphMapper.INVISIBLE_GLYPH_ID) {
             return super.getAdvance(glyphCode, ptSize);
         }
-        return variableAdvance(glyphCode, ptSize) * ptSize;
+        return variableAdvance(glyphCode, ptSize);
     }
 
     private synchronized float variableAdvance(int glyphCode, float size) {
         if (variableAdvances == null) {
-            variableAdvances = new HashMap<>();
+            variableAdvances = new LinkedHashMap<>() {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<Float, HashMap<Integer, Float>> eldest) {
+                    return size() > MAX_ADVANCE_SIZES;
+                }
+            };
         }
-        long key = ((long) Float.floatToIntBits(getOpticalSize(size)) << 32) | (glyphCode & 0xffffffffL);
-        Float advance = variableAdvances.get(key);
+        HashMap<Integer, Float> advances = variableAdvances.computeIfAbsent(size, s -> new HashMap<>());
+        Float advance = advances.get(glyphCode);
         if (advance == null) {
-            advance = getAdvanceFromPlatform(glyphCode, size) / size;
-            variableAdvances.put(key, advance);
+            advance = getAdvanceFromPlatform(glyphCode, size);
+            advances.put(glyphCode, advance);
         }
         return advance;
     }
