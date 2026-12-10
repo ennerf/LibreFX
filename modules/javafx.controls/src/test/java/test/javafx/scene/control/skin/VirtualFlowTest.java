@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2010, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -2116,6 +2116,31 @@ assertEquals(0, firstCell.getIndex());
 
         assertEquals(10, flow.sheetChildren.size());
         assertEquals(flow.cells, flow.sheetChildren);
+    }
+
+    @Test
+    public void testPositionIsClamped() {
+        flow.setPosition(2);
+        assertEquals(1.0, flow.getPosition(), 0.0);
+
+        flow.setPosition(-1);
+        assertEquals(0.0, flow.getPosition(), 0.0);
+    }
+
+    @Test
+    public void testScrollToTopLastCellWithFractionalFixedCellSize() {
+        flow = new VirtualFlowShim<>();
+        flow.setFixedCellSize(43.7);
+        flow.setCellFactory(fw -> new CellStub(flow));
+        flow.setCellCount(10);
+        flow.resize(250, 400);
+        pulse();
+
+        flow.scrollToTop(9);
+        pulse();
+
+        assertEquals(1.0, flow.getPosition(), 0.0);
+        assertEquals(9, flow.getLastVisibleCell().getIndex());
     }
 
 }

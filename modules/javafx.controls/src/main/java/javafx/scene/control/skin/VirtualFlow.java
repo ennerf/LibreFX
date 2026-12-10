@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2010, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -931,8 +931,8 @@ public class VirtualFlow<T extends IndexedCell> extends Region {
      * between 0 and 1.
      */
     private DoubleProperty position = new SimpleDoubleProperty(this, "position") {
-        @Override public void setValue(Number v) {
-            super.setValue(com.sun.javafx.util.Utils.clamp(0, get(), 1));
+        @Override public void set(double v) {
+            super.set(com.sun.javafx.util.Utils.clamp(0, v, 1));
         }
 
         @Override protected void invalidated() {
