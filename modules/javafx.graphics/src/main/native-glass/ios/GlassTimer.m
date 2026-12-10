@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011, 2013, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2011, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -40,6 +40,22 @@ static NSObject<GlassTimerDelegate> *gDelegate = nil;
     return gDelegate;
 }
 
++ (void)pauseDisplayLink
+{
+    [displayLink setPaused:YES];
+}
+
++ (void)resumeDisplayLink
+{
+    if (@available(iOS 15.0, *)) {
+        float maxRate = [[UIScreen mainScreen] maximumFramesPerSecond];
+        if ([displayLink preferredFrameRateRange].preferred != maxRate) {
+            [displayLink setPreferredFrameRateRange:CAFrameRateRangeMake(MIN(60, maxRate), maxRate, maxRate)];
+        }
+    }
+    [displayLink setPaused:NO];
+}
+
 - (void)displayLinkUpdate:(CADisplayLink *)sender
 {
     if (self->_env == NULL)
@@ -76,4 +92,26 @@ JNIEXPORT void JNICALL Java_com_sun_glass_ui_ios_IosTimer__1stopVsyncTimer
 (JNIEnv *env, jobject itimer, jlong vtimer)
 {
     [displayLink removeFromRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
+}
+
+/*
+ * Class:     com_sun_glass_ui_ios_IosTimer
+ * Method:    _pauseVsyncTimer
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_com_sun_glass_ui_ios_IosTimer__1pauseVsyncTimer
+(JNIEnv *env, jobject itimer, jlong vtimer)
+{
+    [GlassTimer performSelectorOnMainThread:@selector(pauseDisplayLink) withObject:nil waitUntilDone:NO];
+}
+
+/*
+ * Class:     com_sun_glass_ui_ios_IosTimer
+ * Method:    _resumeVsyncTimer
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_com_sun_glass_ui_ios_IosTimer__1resumeVsyncTimer
+(JNIEnv *env, jobject itimer, jlong vtimer)
+{
+    [GlassTimer performSelectorOnMainThread:@selector(resumeDisplayLink) withObject:nil waitUntilDone:NO];
 }

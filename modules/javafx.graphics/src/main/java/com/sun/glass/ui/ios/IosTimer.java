@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011, 2018, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2011, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -40,10 +40,10 @@ final class IosTimer extends Timer implements Runnable {
     }
 
     @Override native protected long _start(Runnable runnable);
-    @Override protected void _pause(long timer) {}
-    @Override protected void _resume(long timer) {}
 
     native protected void _stopVsyncTimer(long timer);
+    native protected void _pauseVsyncTimer(long timer);
+    native protected void _resumeVsyncTimer(long timer);
 
     @Override
     protected long _start(Runnable runnable, int period) {
@@ -64,6 +64,20 @@ final class IosTimer extends Timer implements Runnable {
             } catch (InterruptedException e) { }
         } else {
             _stopVsyncTimer(timer);
+        }
+    }
+
+    @Override
+    protected void _pause(long timer) {
+        if (timerThread == null) {
+            _pauseVsyncTimer(timer);
+        }
+    }
+
+    @Override
+    protected void _resume(long timer) {
+        if (timerThread == null) {
+            _resumeVsyncTimer(timer);
         }
     }
 

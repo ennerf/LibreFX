@@ -243,6 +243,10 @@ static EAGLContext * ctx = nil;
                                                                   selector:@selector(displayLinkUpdate:)];
                 [displayLink addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSDefaultRunLoopMode];
                 [displayLink addToRunLoop:[NSRunLoop currentRunLoop] forMode:UITrackingRunLoopMode];
+                if (@available(iOS 15.0, *)) {
+                    float maxRate = [[UIScreen mainScreen] maximumFramesPerSecond];
+                    [displayLink setPreferredFrameRateRange:CAFrameRateRangeMake(MIN(60, maxRate), maxRate, maxRate)];
+                }
                 GLASS_LOG("GlassViewGL: displayLink SET");
             }
         }
