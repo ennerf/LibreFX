@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2013, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2013, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -27,6 +27,7 @@ package com.sun.javafx.font.freetype;
 
 import java.util.ArrayList;
 import com.sun.javafx.PlatformUtil;
+import com.sun.javafx.font.AndroidFontFinder;
 import com.sun.javafx.font.FontConfigManager;
 import com.sun.javafx.font.FontFallbackInfo;
 import com.sun.javafx.font.FontResource;
@@ -42,6 +43,7 @@ public class FTFactory extends PrismFontFactory {
 
     static boolean LCD_SUPPORT;
     static boolean isLinux = PlatformUtil.isLinux();
+    static boolean isAndroid = PlatformUtil.isAndroid();
 
     public static PrismFontFactory getFactory() {
         PrismFontFactory factory = null;
@@ -148,6 +150,12 @@ public class FTFactory extends PrismFontFactory {
             ArrayList<String> linkedFontNames = FontConfigManager.getFontNames(font, false);
             for (int i=0; i<linkedFontNames.size(); i++)  {
                 info.add(linkedFontNames.get(i), linkedFontFiles.get(i), null);
+            }
+        } else if (isAndroid) {
+            boolean isBold = primaryResource.isBold();
+            boolean isItalic = primaryResource.isItalic();
+            for (String file : AndroidFontFinder.getFallbackFontFiles(isBold, isItalic)) {
+                info.add(null, file, null);
             }
         }
         return info;

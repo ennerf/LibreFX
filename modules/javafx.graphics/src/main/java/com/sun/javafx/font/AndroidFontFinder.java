@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2012, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -51,7 +51,7 @@ import com.sun.glass.utils.NativeLibLoader;
  * defines some basic mappings based on best guess which fonts are mandatory on
  * platforms lower than 4.0 and how they map to typefaces.
  */
-class AndroidFontFinder {
+public class AndroidFontFinder {
 
     private final static String SYSTEM_FONT_NAME    = "sans serif";
     private final static float SYSTEM_FONT_SIZE     = 16.0f;
@@ -59,6 +59,11 @@ class AndroidFontFinder {
     final static String fontDescriptor_2_X_Path = "/com/sun/javafx/font/android_system_fonts.xml";
     final static String fontDescriptor_4_X_Path = "/system/etc/system_fonts.xml";
     final static String systemFontsDir = "/system/fonts";
+    final static String fontsDescriptorPath = "/system/etc/fonts.xml";
+
+    record FallbackFont(String file, int weight, boolean italic) {}
+
+    private static List<List<FallbackFont>> fallbackFamilies;
 
     static {
         NativeLibLoader.loadLibrary("javafx_font");
@@ -243,5 +248,101 @@ class AndroidFontFinder {
             parse_2_X_SystemDefaultFonts(fontToFileMap, fontToFamilyNameMap,
                     familyToFontListMap);
         }
+    }
+
+    /**
+     * Returns the files of Android's fallback fonts from /system/etc/fonts.xml,
+     * one per family, in the style closest to the given one. Color emoji are
+     * left out as FreeType cannot draw their bitmap glyphs.
+     */
+    public static synchronized List<String> getFallbackFontFiles(boolean bold, boolean italic) {
+        if (fallbackFamilies == null) {
+            try (InputStream is = new FileInputStream(fontsDescriptorPath)) {
+                fallbackFamilies = parseFallbackFamilies(is, systemFontsDir);
+            } catch (Exception e) {
+                System.err.println("Failed to load fallback fonts from "
+                        + fontsDescriptorPath);
+                fallbackFamilies = List.of();
+            }
+        }
+        return selectFallbackFontFiles(fallbackFamilies, bold, italic);
+    }
+
+    static List<List<FallbackFont>> parseFallbackFamilies(InputStream is,
+            String fontsDir) throws Exception {
+
+        List<List<FallbackFont>> families = new ArrayList<>();
+        SAXParser saxParser = SAXParserFactory.newInstance().newSAXParser();
+        saxParser.parse(is, new DefaultHandler() {
+            private List<FallbackFont> family;
+            private StringBuilder file;
+            private int weight;
+            private boolean italic;
+
+            @Override
+            public void startElement(String uri, String localName,
+                    String qName, Attributes attributes) {
+                if (qName.equals("family")) {
+                    String name = attributes.getValue("name");
+                    String lang = attributes.getValue("lang");
+                    boolean fallback = name == null || name.equals("sans-serif");
+                    boolean emoji = lang != null && lang.contains("Zsye");
+                    family = fallback && !emoji ? new ArrayList<>() : null;
+                } else if (qName.equals("font") && family != null
+                        && attributes.getValue("fallbackFor") == null) {
+                    String w = attributes.getValue("weight");
+                    file = new StringBuilder();
+                    weight = w != null ? Integer.parseInt(w) : 400;
+                    italic = "italic".equals(attributes.getValue("style"));
+                }
+            }
+
+            @Override
+            public void characters(char[] ch, int start, int length) {
+                if (file != null) {
+                    file.append(ch, start, length);
+                }
+            }
+
+            @Override
+            public void endElement(String uri, String localName, String qName) {
+                if (qName.equals("family")) {
+                    if (family != null && !family.isEmpty()) {
+                        families.add(family);
+                    }
+                    family = null;
+                } else if (qName.equals("font") && file != null) {
+                    File f = new File(fontsDir, file.toString().trim());
+                    if (f.exists() && f.canRead()) {
+                        family.add(new FallbackFont(f.getPath(), weight, italic));
+                    }
+                    file = null;
+                }
+            }
+        });
+        return families;
+    }
+
+    static List<String> selectFallbackFontFiles(List<List<FallbackFont>> families,
+            boolean bold, boolean italic) {
+
+        int targetWeight = bold ? 700 : 400;
+        List<String> files = new ArrayList<>();
+        for (List<FallbackFont> family : families) {
+            FallbackFont best = null;
+            int bestDistance = Integer.MAX_VALUE;
+            for (FallbackFont font : family) {
+                int distance = Math.abs(font.weight() - targetWeight)
+                        + (font.italic() == italic ? 0 : 1000);
+                if (distance < bestDistance) {
+                    best = font;
+                    bestDistance = distance;
+                }
+            }
+            if (!files.contains(best.file())) {
+                files.add(best.file());
+            }
+        }
+        return files;
     }
 }
