@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2012, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -32,6 +32,98 @@
 
 // For incremental loading see:
 //http://developer.apple.com/library/ios/#documentation/GraphicsImaging/Conceptual/ImageIOGuide/imageio_intro/ikpg_intro.html
+
+/*
+ * Sets the offset of each of the nComp components in a pixel of the image, -1 for a skipped alpha byte.
+ * Returns NO if the pixels are not plain bytes holding exactly these components.
+ */
+static BOOL getComponentOffsets(CGImageRef image, int nComp, int *offsets, size_t *pixelBytes) {
+    CGBitmapInfo bitmapInfo = CGImageGetBitmapInfo(image);
+    CGImageAlphaInfo alphaInfo = (CGImageAlphaInfo) (bitmapInfo & kCGBitmapAlphaInfoMask);
+    CGBitmapInfo byteOrder = bitmapInfo & kCGBitmapByteOrderMask;
+    CGColorSpaceRef cgColorSpace = CGImageGetColorSpace(image);
+
+    if (cgColorSpace == NULL ||
+        alphaInfo == kCGImageAlphaOnly ||
+        (bitmapInfo & kCGBitmapFloatComponents) != 0 ||
+        CGImageGetBitsPerComponent(image) != 8) {
+        return NO;
+    }
+
+    int nColors = (int) CGColorSpaceGetNumberOfComponents(cgColorSpace);
+    BOOL hasAlpha = alphaInfo != kCGImageAlphaNone;
+    if (nColors + (hasAlpha ? 1 : 0) != nComp ||
+        nComp > 4 ||
+        CGImageGetBitsPerPixel(image) != 8 * (size_t) nComp) {
+        return NO;
+    }
+
+    BOOL alphaFirst = alphaInfo == kCGImageAlphaFirst ||
+                      alphaInfo == kCGImageAlphaPremultipliedFirst ||
+                      alphaInfo == kCGImageAlphaNoneSkipFirst;
+    for (int i = 0; i < nColors; i++) {
+        offsets[i] = alphaFirst ? i + 1 : i;
+    }
+    if (hasAlpha) {
+        BOOL skipped = alphaInfo == kCGImageAlphaNoneSkipFirst ||
+                       alphaInfo == kCGImageAlphaNoneSkipLast;
+        offsets[nColors] = skipped ? -1 : (alphaFirst ? 0 : nColors);
+    }
+
+    if ((byteOrder == kCGBitmapByteOrder32Little && nComp == 4) ||
+        (byteOrder == kCGBitmapByteOrder16Little && nComp == 2)) {
+        for (int i = 0; i < nComp; i++) {
+            if (offsets[i] >= 0) {
+                offsets[i] = nComp - 1 - offsets[i];
+            }
+        }
+    } else if (byteOrder != kCGBitmapByteOrderDefault &&
+               !(byteOrder == kCGBitmapByteOrder32Big && nComp == 4) &&
+               !(byteOrder == kCGBitmapByteOrder16Big && nComp == 2)) {
+        return NO;
+    }
+
+    *pixelBytes = (size_t) nComp;
+    return YES;
+}
+
+static void copyPixels(const UInt8 *src, size_t rowBytes, size_t pixelBytes,
+                       const int *offsets, int nComp,
+                       size_t width, size_t height, UInt8 *dst) {
+    BOOL packed = pixelBytes == (size_t) nComp;
+    for (int i = 0; i < nComp; i++) {
+        packed = packed && offsets[i] == i;
+    }
+
+    for (size_t y = 0; y < height; y++) {
+        const UInt8 *pixel = src + y * rowBytes;
+        if (packed) {
+            memcpy(dst, pixel, width * nComp);
+            dst += width * nComp;
+        } else {
+            for (size_t x = 0; x < width; x++, pixel += pixelBytes) {
+                for (int i = 0; i < nComp; i++) {
+                    *dst++ = offsets[i] < 0 ? 0xFF : pixel[offsets[i]];
+                }
+            }
+        }
+    }
+}
+
+static void unpremultiplyRGBA(UInt8 *pixels, size_t rowBytes, size_t width, size_t height) {
+    for (size_t y = 0; y < height; y++) {
+        UInt8 *pixel = pixels + y * rowBytes;
+        for (size_t x = 0; x < width; x++, pixel += 4) {
+            int a = pixel[3];
+            if (a != 0 && a != 0xFF) {
+                for (int i = 0; i < 3; i++) {
+                    int c = (pixel[i] * 0xFF + a / 2) / a;
+                    pixel[i] = (UInt8) (c > 0xFF ? 0xFF : c);
+                }
+            }
+        }
+    }
+}
 
 
 @implementation ImageLoader
@@ -346,12 +438,104 @@
     return CGDataProviderCopyData(CGImageGetDataProvider(image));
 }
 
+/*
+ * Draws the image into an 8-bit RGBA bitmap context and sets the offsets of the components
+ * of the color space in its pixels. Returns NULL for color spaces other than gray and RGB.
+ */
+-(CGContextRef) createRGBAContext : (CGImageRef) image
+                          offsets : (int *) offsets {
+
+    BOOL isGray = colorSpace == com_sun_javafx_iio_ios_IosImageLoader_GRAY ||
+                  colorSpace == com_sun_javafx_iio_ios_IosImageLoader_GRAY_ALPHA ||
+                  colorSpace == com_sun_javafx_iio_ios_IosImageLoader_GRAY_ALPHA_PRE;
+    BOOL isRGB = colorSpace == com_sun_javafx_iio_ios_IosImageLoader_RGB ||
+                 colorSpace == com_sun_javafx_iio_ios_IosImageLoader_RGBA ||
+                 colorSpace == com_sun_javafx_iio_ios_IosImageLoader_RGBA_PRE;
+    BOOL withAlpha = colorSpace != com_sun_javafx_iio_ios_IosImageLoader_GRAY &&
+                     colorSpace != com_sun_javafx_iio_ios_IosImageLoader_RGB;
+    if ((!isGray && !isRGB) || nComponents != (isGray ? 1 : 3) + (withAlpha ? 1 : 0)) {
+        return NULL;
+    }
+
+    const CGImageAlphaInfo alphaInfo = CGImageGetAlphaInfo(image);
+    BOOL isOpaque = alphaInfo == kCGImageAlphaNone ||
+                    alphaInfo == kCGImageAlphaNoneSkipFirst ||
+                    alphaInfo == kCGImageAlphaNoneSkipLast;
+
+    size_t imageWidth = CGImageGetWidth(image);
+    size_t imageHeight = CGImageGetHeight(image);
+    CGColorSpaceRef cgColorSpace = CGColorSpaceCreateDeviceRGB();
+    CGContextRef cgContext = CGBitmapContextCreate(NULL,
+                                                   imageWidth,
+                                                   imageHeight,
+                                                   8,
+                                                   4 * imageWidth,
+                                                   cgColorSpace,
+                                                   isOpaque ? kCGImageAlphaNoneSkipLast : kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(cgColorSpace);
+    if (cgContext == NULL) {
+        return NULL;
+    }
+
+    CGContextDrawImage(cgContext,
+                       CGRectMake(0.0f, 0.0f, (CGFloat) imageWidth, (CGFloat) imageHeight),
+                       image);
+
+    if (!isOpaque &&
+        (colorSpace == com_sun_javafx_iio_ios_IosImageLoader_GRAY_ALPHA ||
+         colorSpace == com_sun_javafx_iio_ios_IosImageLoader_RGBA)) {
+        unpremultiplyRGBA((UInt8 *) CGBitmapContextGetData(cgContext),
+                          CGBitmapContextGetBytesPerRow(cgContext),
+                          imageWidth,
+                          imageHeight);
+    }
+
+    for (int i = 0; i < nComponents; i++) {
+        offsets[i] = i;
+    }
+    if (withAlpha) {
+        offsets[nComponents - 1] = isOpaque ? -1 : 3;
+    }
+
+    return cgContext;
+}
+
 -(jbyteArray) getDecompressedBuffer : (JNIEnv *) env
                          imageIndex : (int) imageIndex {
 
     jboolean iscopy = FALSE;
 
-    int bufferSize = [self width] * [self height] * [self nComponents];
+    // resize may have replaced the image, so its size rather than the loader's applies
+    size_t imageWidth = CGImageGetWidth(cgImage);
+    size_t imageHeight = CGImageGetHeight(cgImage);
+
+    int offsets[4];
+    size_t pixelBytes = 0;
+    size_t rowBytes = 0;
+    const UInt8 *pixels = NULL;
+    CFDataRef cfDataRef = NULL;
+    CGContextRef cgContext = NULL;
+
+    if (getComponentOffsets(cgImage, nComponents, offsets, &pixelBytes)) {
+        rowBytes = CGImageGetBytesPerRow(cgImage);
+        cfDataRef = [self copyImagePixels : cgImage];
+        if (cfDataRef != NULL &&
+            rowBytes >= imageWidth * pixelBytes &&
+            (size_t) CFDataGetLength(cfDataRef) >= (imageHeight - 1) * rowBytes + imageWidth * pixelBytes) {
+            pixels = CFDataGetBytePtr(cfDataRef);
+        }
+    }
+    if (pixels == NULL) {
+        cgContext = [self createRGBAContext : cgImage
+                                    offsets : offsets];
+        if (cgContext != NULL) {
+            pixelBytes = 4;
+            rowBytes = CGBitmapContextGetBytesPerRow(cgContext);
+            pixels = (const UInt8 *) CGBitmapContextGetData(cgContext);
+        }
+    }
+
+    int bufferSize = (int) (imageWidth * imageHeight * nComponents);
     jbyteArray outBuffer = (*env)->NewByteArray(env, bufferSize);
     if (outBuffer == NULL) {
         throwException(env,
@@ -362,10 +546,10 @@
                                                                outBuffer,
                                                                &iscopy);
 
-        CFDataRef cfDataRef = [self copyImagePixels : cgImage];
-        size_t dataLength = (size_t) CFDataGetLength(cfDataRef);
-        memcpy(jByteBuffer, (UInt8 *) CFDataGetBytePtr(cfDataRef), dataLength);
-        CFRelease(cfDataRef);
+        if (pixels != NULL) {
+            copyPixels(pixels, rowBytes, pixelBytes, offsets, nComponents,
+                       imageWidth, imageHeight, (UInt8 *) jByteBuffer);
+        }
 
         (*env)->ReleasePrimitiveArrayCritical(env,
                                               outBuffer,
@@ -380,8 +564,13 @@
             [self setCgImage : image];
         }
 
-        IIOLog(@"ImageLoader: sent %lu data to Java", dataLength);
+        IIOLog(@"ImageLoader: sent %d data to Java", bufferSize);
     }
+
+    if (cfDataRef != NULL) {
+        CFRelease(cfDataRef);
+    }
+    CGContextRelease(cgContext);
 
     return outBuffer;
 }
