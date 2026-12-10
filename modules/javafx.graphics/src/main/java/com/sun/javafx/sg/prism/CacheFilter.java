@@ -669,12 +669,21 @@ public class CacheFilter {
             if (xform != null) {
                 TEMP_CACHEFILTER_TRANSFORM.concatenate(xform);
             }
-            if (dirtyBounds != null) {
-                TEMP_CONTAINER.deriveWithNewRegion((RectBounds)TEMP_BOUNDS.deriveWithNewBounds(dirtyBounds));
-                // Culling might save us a lot when there's a dirty region
-                node.doPreCulling(TEMP_CONTAINER, TEMP_CACHEFILTER_TRANSFORM, new GeneralTransform3D());
+            if (node instanceof NGGroup group) {
+                Rectangle cullBounds = dirtyBounds != null ? dirtyBounds
+                        : new Rectangle(cacheBounds.width, cacheBounds.height);
+                TEMP_CONTAINER.deriveWithNewRegion((RectBounds)TEMP_BOUNDS.deriveWithNewBounds(cullBounds));
+                // Culling might save us a lot when the cache shows only part of the
+                // node. The children are marked directly, because the cache renders
+                // the content of the node in its local coordinates.
+                GeneralTransform3D pvTx = new GeneralTransform3D();
+                for (NGNode child : group.getChildren()) {
+                    child.doPreCulling(TEMP_CONTAINER, TEMP_CACHEFILTER_TRANSFORM, pvTx);
+                }
                 g.setHasPreCullingBits(true);
                 g.setClipRectIndex(0);
+            }
+            if (dirtyBounds != null) {
                 g.setClipRect(dirtyBounds);
             }
             g.transform(TEMP_CACHEFILTER_TRANSFORM);

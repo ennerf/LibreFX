@@ -36,6 +36,11 @@ import com.sun.javafx.sg.prism.CacheFilter;
 import com.sun.javafx.sg.prism.CacheFilterShim;
 import com.sun.javafx.sg.prism.NGNodeShim;
 import com.sun.javafx.sg.prism.NGRectangle;
+import com.sun.prism.Graphics;
+import com.sun.prism.RTTexture;
+import com.sun.prism.Texture;
+import com.sun.scenario.effect.ImageData;
+import com.sun.scenario.effect.impl.prism.PrDrawable;
 import javafx.scene.CacheHint;
 
 import org.junit.jupiter.api.Test;
@@ -45,7 +50,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  */
-public class CacheFilterTest {
+public class CacheFilterTest extends NGTestBase {
 
     /******************************************************************
      *                                                                *
@@ -180,5 +185,53 @@ public class CacheFilterTest {
         g.setTransform(new Affine2D(2, 0, 0, 4, 0, 0));
         Rectangle result = CacheFilterShim.renderAndGetCacheBounds(r, CacheHint.SCALE, g);
         assertEquals(new Rectangle(0, 0, 200, 400), result);
+    }
+
+    /******************************************************************
+     *                                                                *
+     *  Tests to make sure that rendering into the cache only draws   *
+     *  the children that intersect the cache or its dirty region.    *
+     *                                                                *
+     *****************************************************************/
+
+    @Test public void fullCacheBuildSkipsChildrenOutsideCacheBounds() {
+        TestNGRectangle inside = createRectangle(0, 0, 100, 100);
+        TestNGRectangle outside = createRectangle(0, 500, 100, 100);
+        TestNGGroup group = createGroup(inside, outside);
+        CacheFilter cf = CacheFilterShim.getCacheFilter(group, CacheHint.DEFAULT);
+        CacheFilterShim.renderNodeToCache(cf, createCacheData(100, 100), new Rectangle(0, 0, 100, 100),
+                BaseTransform.IDENTITY_TRANSFORM, null);
+        assertTrue(inside.rendered());
+        assertFalse(outside.rendered());
+    }
+
+    @Test public void cacheUpdateOfTranslatedGroupRendersChildrenInDirtyBounds() {
+        TestNGRectangle top = createRectangle(0, 0, 100, 100);
+        TestNGRectangle bottom = createRectangle(0, 300, 100, 100);
+        TestNGGroup group = createGroup(top, bottom);
+        translate(group, 0, -300);
+        CacheFilter cf = CacheFilterShim.getCacheFilter(group, CacheHint.DEFAULT);
+        CacheFilterShim.renderNodeToCache(cf, createCacheData(100, 400), new Rectangle(0, 0, 100, 400),
+                BaseTransform.IDENTITY_TRANSFORM, new Rectangle(0, 300, 100, 100));
+        assertFalse(top.rendered());
+        assertTrue(bottom.rendered());
+    }
+
+    private static ImageData createCacheData(int width, int height) {
+        RTTexture rtt = TestGraphics.TEST_GRAPHICS.getResourceFactory()
+                .createRTTexture(width, height, Texture.WrapMode.CLAMP_NOT_NEEDED);
+        return new ImageData(null, new TestDrawable(rtt), new Rectangle(width, height));
+    }
+
+    private static final class TestDrawable extends PrDrawable {
+        TestDrawable(RTTexture rtt) { super(rtt); }
+
+        @Override public Graphics createGraphics() { return getTextureObject().createGraphics(); }
+        @Override public Object getData() { return this; }
+        @Override public int getContentWidth() { return getTextureObject().getContentWidth(); }
+        @Override public int getContentHeight() { return getTextureObject().getContentHeight(); }
+        @Override public int getPhysicalWidth() { return getTextureObject().getPhysicalWidth(); }
+        @Override public int getPhysicalHeight() { return getTextureObject().getPhysicalHeight(); }
+        @Override public void flush() { }
     }
 }

@@ -50,6 +50,11 @@ public class CacheFilterShim {
         return cf.computeDirtyBounds(region, tx, pvTx);
     }
 
+    public static void renderNodeToCache(CacheFilter cf, ImageData cacheData,
+            Rectangle cacheBounds, BaseTransform xform, Rectangle dirtyBounds) {
+        cf.renderNodeToCache(cacheData, cacheBounds, xform, dirtyBounds);
+    }
+
     public static CacheFilter getCacheFilter(NGNode node, CacheHint cacheHint) {
         return new CacheFilter(node, cacheHint);
     }
