@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2013, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2013, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -25,12 +25,14 @@
 
 package test.com.sun.javafx.sg.prism;
 
+import com.sun.javafx.geom.Shape;
 import com.sun.javafx.scene.NodeHelper;
 import com.sun.javafx.sg.prism.NGNodeShim;
 import com.sun.javafx.sg.prism.NGRegion;
 import javafx.geometry.Insets;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.BackgroundFill;
+import javafx.scene.layout.CornerRadii;
 import javafx.scene.layout.Region;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.ClosePath;
@@ -38,7 +40,11 @@ import javafx.scene.shape.LineTo;
 import javafx.scene.shape.MoveTo;
 import javafx.scene.shape.Path;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -148,5 +154,64 @@ public class NGRegionTest {
         r.setBackground(new Background(new BackgroundFill(Color.RED, null, new Insets(-10))));
         NodeHelper.updatePeer(r);
         assertTrue(NGNodeShim.isOpaqueRegionInvalid(peer));
+    }
+
+    @Test
+    public void fillWithRadiiEqualPerEdgeIsFilledAsRoundRects() {
+        assertEquals(List.of("fillRoundRect 0 0 100 20", "fillRoundRect 0 38 100 12", "fillRect 0 10 100 34"),
+                renderFill(Color.RED, new CornerRadii(10, 10, 6, 6, false)));
+        assertEquals(List.of("fillRoundRect 0 0 20 50", "fillRoundRect 88 0 12 50", "fillRect 10 0 84 50"),
+                renderFill(Color.RED, new CornerRadii(10, 6, 6, 10, false)));
+    }
+
+    @Test
+    public void fillWithRadiiUnequalPerEdgeIsFilledAsPath() {
+        assertEquals(List.of("fill"), renderFill(Color.RED, new CornerRadii(10, 6, 10, 6, false)));
+    }
+
+    @Test
+    public void translucentFillWithRadiiEqualPerEdgeIsFilledAsPath() {
+        assertEquals(List.of("fill"), renderFill(Color.RED.deriveColor(0, 1, 1, 0.5), new CornerRadii(10, 10, 6, 6, false)));
+    }
+
+    @Test
+    public void fillWithRadiiEqualPerEdgeUnderExtraAlphaIsFilledAsPath() {
+        assertEquals(List.of("fill"), renderFill(Color.RED, new CornerRadii(10, 10, 6, 6, false), 0.5f));
+    }
+
+    @Test
+    public void fillWithRadiiEqualPerEdgeAtFractionalSeamIsFilledAsPath() {
+        assertEquals(List.of("fill"), renderFill(Color.RED, new CornerRadii(10.5, 10.5, 6, 6, false), 1f));
+    }
+
+    private static List<String> renderFill(Color color, CornerRadii radii) {
+        return renderFill(color, radii, 1f);
+    }
+
+    private static List<String> renderFill(Color color, CornerRadii radii, float extraAlpha) {
+        Region r = new Region();
+        r.setBackground(new Background(new BackgroundFill(color, radii, null)));
+        r.resize(100, 50);
+        NodeHelper.updatePeer(r);
+        List<String> calls = new ArrayList<>();
+        TestGraphics g = new TestGraphics(100, 50) {
+            @Override
+            public void fillRect(float x, float y, float width, float height) {
+                calls.add("fillRect " + (int) x + " " + (int) y + " " + (int) width + " " + (int) height);
+            }
+
+            @Override
+            public void fillRoundRect(float x, float y, float width, float height, float arcw, float arch) {
+                calls.add("fillRoundRect " + (int) x + " " + (int) y + " " + (int) width + " " + (int) height);
+            }
+
+            @Override
+            public void fill(Shape shape) {
+                calls.add("fill");
+            }
+        };
+        g.setExtraAlpha(extraAlpha);
+        NodeHelper.<NGRegion>getPeer(r).render(g);
+        return calls;
     }
 }

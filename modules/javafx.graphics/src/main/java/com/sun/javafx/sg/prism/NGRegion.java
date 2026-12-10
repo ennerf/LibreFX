@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011, 2024, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2011, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -65,6 +65,7 @@ import static com.sun.javafx.logging.PulseLogger.PULSE_LOGGING_ENABLED;
 import com.sun.javafx.scene.NodeHelper;
 import com.sun.javafx.tk.Toolkit;
 import com.sun.prism.BasicStroke;
+import com.sun.prism.CompositeMode;
 import com.sun.prism.Graphics;
 import com.sun.prism.Image;
 import com.sun.prism.RTTexture;
@@ -1122,7 +1123,7 @@ public class NGRegion extends NGGroup {
                         if (arcHeight > h) arcHeight = h;
                         g.fillRoundRect(l, t, w, h, arcWidth, arcHeight);
                     }
-                } else {
+                } else if (!fillEdgeRadii(g, paint, l, t, w, h, radii)) {
                     if (PULSE_LOGGING_ENABLED) {
                         PulseLogger.incrementCounter("NGRegion renderBackgrounds slow path");
                         PulseLogger.addMessage("Slow background path for " + getName());
@@ -1135,6 +1136,73 @@ public class NGRegion extends NGGroup {
                 }
             }
         }
+    }
+
+    /**
+     * Fills circular corners that are equal per edge as overlapping round rects and a rect, so only for
+     * opaque colors drawn without extra alpha and with the rect on whole device pixels. Returns false if the
+     * fill needs a path.
+     */
+    private static boolean fillEdgeRadii(Graphics g, Paint paint, float x, float y, float w, float h, CornerRadii radii) {
+        if (paint.getType() != Paint.Type.COLOR || !paint.isOpaque()
+                || g.getExtraAlpha() != 1f || g.getCompositeMode() != CompositeMode.SRC_OVER) {
+            return false;
+        }
+        final BaseTransform tx = g.getTransformNoClone();
+        if ((tx.getType() & ~(BaseTransform.TYPE_TRANSLATION | BaseTransform.TYPE_MASK_SCALE | BaseTransform.TYPE_FLIP)) != 0) {
+            return false;
+        }
+        if (radii.getTopLeftHorizontalRadius() != radii.getTopLeftVerticalRadius()
+                || radii.getTopRightHorizontalRadius() != radii.getTopRightVerticalRadius()
+                || radii.getBottomRightHorizontalRadius() != radii.getBottomRightVerticalRadius()
+                || radii.getBottomLeftHorizontalRadius() != radii.getBottomLeftVerticalRadius()) {
+            return false;
+        }
+        final float tl = (float) radii.getTopLeftHorizontalRadius();
+        final float tr = (float) radii.getTopRightHorizontalRadius();
+        final float br = (float) radii.getBottomRightHorizontalRadius();
+        final float bl = (float) radii.getBottomLeftHorizontalRadius();
+        if (isSmallRadius(tl) || isSmallRadius(tr) || isSmallRadius(br) || isSmallRadius(bl)) {
+            return false;
+        }
+        if (tl == tr && bl == br && 2 * tl + bl <= h && tl + 2 * bl <= h && 2 * Math.max(tl, bl) <= w
+                && isOnDevicePixels(tx, x, y + tl, w, h - tl - bl)) {
+            if (tl > 0) {
+                g.fillRoundRect(x, y, w, 2 * tl, 2 * tl, 2 * tl);
+            }
+            if (bl > 0) {
+                g.fillRoundRect(x, y + h - 2 * bl, w, 2 * bl, 2 * bl, 2 * bl);
+            }
+            g.fillRect(x, y + tl, w, h - tl - bl);
+            return true;
+        }
+        if (tl == bl && tr == br && 2 * tl + tr <= w && tl + 2 * tr <= w && 2 * Math.max(tl, tr) <= h
+                && isOnDevicePixels(tx, x + tl, y, w - tl - tr, h)) {
+            if (tl > 0) {
+                g.fillRoundRect(x, y, 2 * tl, h, 2 * tl, 2 * tl);
+            }
+            if (tr > 0) {
+                g.fillRoundRect(x + w - 2 * tr, y, 2 * tr, h, 2 * tr, 2 * tr);
+            }
+            g.fillRect(x + tl, y, w - tl - tr, h);
+            return true;
+        }
+        return false;
+    }
+
+    // Otherwise the round rects and the rect both blend the antialiased edge pixels of the overlap
+    private static boolean isOnDevicePixels(BaseTransform tx, float x, float y, float w, float h) {
+        return isWhole(tx.getMxx() * x + tx.getMxt()) && isWhole(tx.getMxx() * (x + w) + tx.getMxt())
+                && isWhole(tx.getMyy() * y + tx.getMyt()) && isWhole(tx.getMyy() * (y + h) + tx.getMyt());
+    }
+
+    private static boolean isWhole(double v) {
+        return v == Math.rint(v);
+    }
+
+    // The same exception as for uniform radii, see JDK-8087965
+    private static boolean isSmallRadius(float radius) {
+        return radius > 0 && radius <= 4 && !PlatformImpl.isCaspian() && !(PlatformUtil.isEmbedded() || PlatformUtil.isIOS());
     }
 
     private void renderBorderRectangle(Graphics g) {
