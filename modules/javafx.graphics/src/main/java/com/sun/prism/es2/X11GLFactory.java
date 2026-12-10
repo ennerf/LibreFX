@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2012, 2022, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2012, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -43,6 +43,7 @@ class X11GLFactory extends GLFactory {
         new GLGPUInfo("advanced micro devices", null),
         new GLGPUInfo("amd", null),
         new GLGPUInfo("ati", null),
+        new GLGPUInfo("broadcom", null),
         new GLGPUInfo("intel", null),
         new GLGPUInfo("nvidia", null),
         new GLGPUInfo("nouveau", null),
