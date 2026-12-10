@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2021, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2021, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -156,7 +156,11 @@ class MTLContext extends BaseShaderContext {
 
     @Override
     protected State updateRenderTarget(RenderTarget target, NGCamera camera, boolean depthTest) {
-        renderTarget = (MTLRTTexture)target;
+        MTLRTTexture rtt = (MTLRTTexture)target;
+        if (rtt.isSurfaceLost()) {
+            return state;
+        }
+        renderTarget = rtt;
         int res = nUpdateRenderTarget(pContext, renderTarget.getNativeHandle(), depthTest);
 
         if (res != -1) {
