@@ -277,6 +277,7 @@ jclass classForName(JNIEnv *env, char *className)
 @synthesize jApplication;
 @synthesize jLaunchable;
 @synthesize jContextClassLoader;
+@synthesize previousDelegate;
 
 - (id)initWithEnv:(JNIEnv*)env application:(jobject)application contextClassLoader:(jobject)contextClassLoader launchable:(jobject)launchable
 {
@@ -390,6 +391,34 @@ jclass classForName(JNIEnv *env, char *className)
     {
         [self performSelectorOnMainThread:method withObject:nil waitUntilDone:YES];
     }
+}
+
+
+// UIApplicationDelegate calls that glass does not implement go to the delegate it replaced
+- (BOOL)respondsToSelector:(SEL)aSelector
+{
+    return [super respondsToSelector:aSelector] || [self.previousDelegate respondsToSelector:aSelector];
+}
+
+
+- (id)forwardingTargetForSelector:(SEL)aSelector
+{
+    if ([self.previousDelegate respondsToSelector:aSelector])
+    {
+        return self.previousDelegate;
+    }
+    return [super forwardingTargetForSelector:aSelector];
+}
+
+
+// UIKit ends an app with LSSupportsOpeningDocumentsInPlace whose delegate lacks this method
+- (BOOL)application:(UIApplication *)application openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenURLOptionsKey, id> *)options
+{
+    if ([self.previousDelegate respondsToSelector:_cmd])
+    {
+        return [self.previousDelegate application:application openURL:url options:options];
+    }
+    return YES;
 }
 
 
@@ -530,6 +559,11 @@ jclass classForName(JNIEnv *env, char *className)
 
             //Set self as UIApplicationDelegate so we can pass life cycle notifications from iOS
             //to JavaFX
+            id<UIApplicationDelegate> previous = [[UIApplication sharedApplication] delegate];
+            if (previous != glassApp)
+            {
+                glassApp.previousDelegate = previous;
+            }
             [[UIApplication sharedApplication] setDelegate:glassApp];
 
             [glassApp performSelectorOnMainThread:@selector(applicationWillFinishLaunching:) withObject:NULL waitUntilDone:NO];
@@ -604,6 +638,7 @@ jclass classForName(JNIEnv *env, char *className)
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver: self];
     self.condition = nil;
+    self.previousDelegate = nil;
     [super dealloc];
 }
 
