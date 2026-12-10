@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2010, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2010, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -321,11 +321,12 @@ JNIEXPORT void JNICALL Java_com_sun_media_jfxmediaimpl_platform_osx_OSXMediaPlay
     }
 
     // Check if we need to use Locator to read data. For FILE/HTTP/HTTPS
-    // AVFoundation will read data directly. For JAR/JRT we will use Locator to
-    // read data.
+    // AVFoundation will read data directly. For JAR/JRT/RESOURCE we will use
+    // Locator to read data.
     NSString *scheme = [mediaURL scheme];
     if ([scheme caseInsensitiveCompare:@"jar"] == NSOrderedSame ||
-        [scheme caseInsensitiveCompare:@"jrt"] == NSOrderedSame) {
+        [scheme caseInsensitiveCompare:@"jrt"] == NSOrderedSame ||
+        [scheme caseInsensitiveCompare:@"resource"] == NSOrderedSame) {
         CJavaInputStreamCallbacks *callbacks = new (nothrow) CJavaInputStreamCallbacks();
         jobject jConnectionHolder = CLocator::CreateConnectionHolder(env, jLocator);
         if (callbacks == NULL || jConnectionHolder == NULL) {
