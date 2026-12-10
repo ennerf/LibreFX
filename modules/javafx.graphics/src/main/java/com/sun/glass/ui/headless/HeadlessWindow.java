@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2025, Gluon. All rights reserved.
+ * Copyright (c) 2025, 2026, Gluon. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -322,12 +322,16 @@ public class HeadlessWindow extends Window {
         int pH = pixels.getHeight();
         int offsetX = this.getX();
         int offsetY = this.getY();
+        int startX = Math.max(0, -offsetX);
+        int startY = Math.max(0, -offsetY);
+        int endX = Math.min(pW, stride - offsetX);
+        int endY = Math.min(pH, frameBuffer.capacity() / 4 / stride - offsetY);
 
         IntBuffer intBuffer = (IntBuffer) pixels.getBuffer();
 
-        for (int i = 0; i < pixels.getHeight(); i++) {
+        for (int i = startY; i < endY; i++) {
             int rowIdx = offsetY + i;
-            for (int j = 0; j < pixels.getWidth(); j++) {
+            for (int j = startX; j < endX; j++) {
                 int idx = rowIdx * stride + offsetX + j;
                 int val = intBuffer.get(i * pixels.getWidth() + j);
                 frameBuffer.asIntBuffer().put(idx, val);
