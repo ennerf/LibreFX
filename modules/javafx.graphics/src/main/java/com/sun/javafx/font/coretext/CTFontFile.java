@@ -79,6 +79,10 @@ class CTFontFile extends PrismFontFile {
         Disposer.addRecord(this, new SelfDisposerRecord(ctFontRef));
     }
 
+    boolean hasFontRef() {
+        return ctFontRef != 0;
+    }
+
     CTFontFile(String name, String filename, int fIndex, boolean register,
                boolean embedded, boolean copy) throws Exception {
         super(name, filename, fIndex, register, embedded, copy);

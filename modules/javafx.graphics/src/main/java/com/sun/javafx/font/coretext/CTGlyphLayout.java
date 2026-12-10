@@ -27,6 +27,7 @@ package com.sun.javafx.font.coretext;
 
 import com.sun.javafx.font.CompositeFontResource;
 import com.sun.javafx.font.CompositeStrike;
+import com.sun.javafx.font.FontResource;
 import com.sun.javafx.font.FontStrike;
 import com.sun.javafx.font.PGFont;
 import com.sun.javafx.font.PrismFontFactory;
@@ -90,7 +91,11 @@ class CTGlyphLayout extends GlyphLayout {
                 }
                 fontName = fontName.replaceFirst(" Regular Regular", " Regular");
             }
-            slot = fr.getSlotForFont(fontName);
+            // A "." font found by name before it was made from a run's CTFont has no CTFont of its own
+            slot = -1;
+            if (!fontName.startsWith(".") || hasFontRef(fontName)) {
+                slot = fr.getSlotForFont(fontName);
+            }
             if (slot == -1) {
                  CTFontFile newFont = null;
                  try {
@@ -112,6 +117,11 @@ class CTGlyphLayout extends GlyphLayout {
             }
         }
         return slot;
+    }
+
+    private static boolean hasFontRef(String name) {
+        FontResource font = PrismFontFactory.getFontFactory().getFontResource(name, null, false);
+        return font instanceof CTFontFile ctFont && ctFont.hasFontRef();
     }
 
     @Override
