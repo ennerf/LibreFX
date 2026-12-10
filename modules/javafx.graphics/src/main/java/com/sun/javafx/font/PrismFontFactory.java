@@ -237,10 +237,10 @@ public abstract class PrismFontFactory implements FontFactory {
                                              boolean copy) {
         String key = (filename+index).toLowerCase();
         /*
-         * macOS: we need to load unique fonts for regular and bold.
+         * macOS and iOS: we need to load unique fonts for regular and bold.
          * Probably this should be handled elsewhere
          */
-        if (isMacOSX && (name != null) && name.startsWith("System ")) {
+        if ((isMacOSX || isIOS) && (name != null) && name.startsWith("System ")) {
             key += name;
         }
         PrismFontFile fr = fileNameToFontResourceMap.get(key);

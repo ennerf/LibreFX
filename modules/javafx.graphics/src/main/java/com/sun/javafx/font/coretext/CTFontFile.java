@@ -111,7 +111,12 @@ class CTFontFile extends PrismFontFile {
     @Override
     public boolean isBold() {
         // Need to do this until we add font variation support into the super-class
-        return fullName.equals("System Font Bold") || super.isBold();
+        return isEmphasizedSystemFont() || super.isBold();
+    }
+
+    // iOS calls the emphasized system font "System Font Semibold"
+    private boolean isEmphasizedSystemFont() {
+        return fullName.equals("System Font Bold") || fullName.equals("System Font Semibold");
     }
 
     public static boolean registerFont(String fontfile) {
@@ -262,7 +267,7 @@ class CTFontFile extends PrismFontFile {
       } else {
           String psName = getPSName();
           if (psName.startsWith(".")) {
-               boolean bold = getFullName().indexOf("Bold") > 0;
+               boolean bold = getFullName().indexOf("Bold") > 0 || isEmphasizedSystemFont();
                retRef = OS.CTFontCreateUIFontForLanguage(size, matrix, bold);
           } else {
               final long psNameRef = OS.CFStringCreate(psName);
