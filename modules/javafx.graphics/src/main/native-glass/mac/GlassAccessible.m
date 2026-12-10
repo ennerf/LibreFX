@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2013, 2023, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2013, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -383,12 +383,36 @@ JNIEXPORT jboolean JNICALL Java_com_sun_glass_ui_mac_MacAccessible__1initEnum
 {
     NSString *enumName = jStringToNSString(env, jEnumName);
     if (enumName == NULL) return FALSE;
-    NSString *className = [NSString stringWithFormat: @"com/sun/glass/ui/mac/MacAccessible$%@", enumName];
-    NSString *valuesSignature = [NSString stringWithFormat: @"()[Lcom/sun/glass/ui/mac/MacAccessible$%@;", enumName];
+    const char *className;
+    const char *valuesSignature;
+    if ([enumName isEqualToString: @"MacAttribute"]) {
+        className = "com/sun/glass/ui/mac/MacAccessible$MacAttribute";
+        valuesSignature = "()[Lcom/sun/glass/ui/mac/MacAccessible$MacAttribute;";
+    } else if ([enumName isEqualToString: @"MacAction"]) {
+        className = "com/sun/glass/ui/mac/MacAccessible$MacAction";
+        valuesSignature = "()[Lcom/sun/glass/ui/mac/MacAccessible$MacAction;";
+    } else if ([enumName isEqualToString: @"MacRole"]) {
+        className = "com/sun/glass/ui/mac/MacAccessible$MacRole";
+        valuesSignature = "()[Lcom/sun/glass/ui/mac/MacAccessible$MacRole;";
+    } else if ([enumName isEqualToString: @"MacSubrole"]) {
+        className = "com/sun/glass/ui/mac/MacAccessible$MacSubrole";
+        valuesSignature = "()[Lcom/sun/glass/ui/mac/MacAccessible$MacSubrole;";
+    } else if ([enumName isEqualToString: @"MacNotification"]) {
+        className = "com/sun/glass/ui/mac/MacAccessible$MacNotification";
+        valuesSignature = "()[Lcom/sun/glass/ui/mac/MacAccessible$MacNotification;";
+    } else if ([enumName isEqualToString: @"MacOrientation"]) {
+        className = "com/sun/glass/ui/mac/MacAccessible$MacOrientation";
+        valuesSignature = "()[Lcom/sun/glass/ui/mac/MacAccessible$MacOrientation;";
+    } else if ([enumName isEqualToString: @"MacText"]) {
+        className = "com/sun/glass/ui/mac/MacAccessible$MacText";
+        valuesSignature = "()[Lcom/sun/glass/ui/mac/MacAccessible$MacText;";
+    } else {
+        return FALSE;
+    }
 
-    jclass jEnumClass = (*env)->FindClass(env, [className UTF8String]);
+    jclass jEnumClass = (*env)->FindClass(env, className);
     if (jEnumClass == NULL) return FALSE;
-    jmethodID jValues = (*env)->GetStaticMethodID(env, jEnumClass, "values", [valuesSignature UTF8String]);
+    jmethodID jValues = (*env)->GetStaticMethodID(env, jEnumClass, "values", valuesSignature);
     if ((*env)->ExceptionCheck(env)) return FALSE;
     jmethodID jToString = (*env)->GetMethodID(env, jEnumClass, "toString", "()Ljava/lang/String;");
     if ((*env)->ExceptionCheck(env)) return FALSE;
