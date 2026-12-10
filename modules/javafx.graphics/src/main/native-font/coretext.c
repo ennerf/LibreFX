@@ -982,68 +982,6 @@ JNIEXPORT jobject JNICALL OS_NATIVE(CTFontGetBoundingRectForGlyphs)
     return newCGRect(env, &bb);
 }
 
-JNIEXPORT jboolean JNICALL OS_NATIVE(CTFontGetBoundingRectForGlyphUsingTables)
-    (JNIEnv *env, jclass that, jlong arg1, jshort arg2, jshort arg3, jintArray arg4)
-{
-    /* The following code is based on scalerMethods.c#getGlyphBoundingBoxNative */
-    CTFontRef fontRef = (CTFontRef)arg1;
-    CTFontTableOptions options = kCTFontTableOptionNoOptions;
-    CFDataRef tableData;
-    CFIndex length;
-
-    /* indexToLocFormat is stored in Java for performance */
-//    tableData = CTFontCopyTable(fontRef, kCTFontTableHead, options);
-//    const UInt8 * head = CFDataGetBytePtr(tableData);
-//    UInt16 indexToLocFormat = CFSwapInt16BigToHost(*((SInt16*)(head + 50)));
-//    printf("here0 indexToLocFormat=%u \n", indexToLocFormat); fflush(stdout);
-//    CFRelease(tableData);
-    UInt16 indexToLocFormat = arg3;
-
-    tableData = CTFontCopyTable(fontRef, kCTFontTableLoca, options);
-    if (tableData == NULL) return FALSE;
-    length = CFDataGetLength(tableData);
-    UInt32 offset1 = 0, offset2 = 0;
-    UInt32 index = arg2 & 0xFFFF;
-    if (indexToLocFormat) {
-        const UInt32 * loca = (const UInt32 *)CFDataGetBytePtr(tableData);
-        if (loca != NULL && (index + 1) < (length / 4)) {
-            offset1 = CFSwapInt32BigToHost(loca[index]);
-            offset2 = CFSwapInt32BigToHost(loca[index + 1]);
-        }
-    } else {
-        const UInt16 * loca = (const UInt16 *)CFDataGetBytePtr(tableData);
-        if (loca != NULL && (index + 1) < (length / 2)) {
-            offset1 = CFSwapInt16BigToHost(loca[index]) << 1;
-            offset2 = CFSwapInt16BigToHost(loca[index + 1]) << 1;
-        }
-    }
-    CFRelease(tableData);
-    jboolean result = FALSE;
-    if (offset2 > offset1 && (offset2 - offset1) >= 10) {
-        tableData = CTFontCopyTable(fontRef, kCTFontTableGlyf, options);
-        if (tableData == NULL) return FALSE;
-        length = CFDataGetLength(tableData);
-        const UInt8 * ptr = CFDataGetBytePtr(tableData);
-        if (ptr != NULL && (offset1 + 10) < length) {
-            const SInt16 * glyf = (const SInt16 *)(ptr + offset1);
-            /*
-             * CFSwapInt16BigToHost returns an unsigned short, need
-             * to cast back to signed short before assigning to jint.
-             */
-            jint data[] = {
-                (SInt16)CFSwapInt16BigToHost(glyf[1]),
-                (SInt16)CFSwapInt16BigToHost(glyf[2]),
-                (SInt16)CFSwapInt16BigToHost(glyf[3]),
-                (SInt16)CFSwapInt16BigToHost(glyf[4]),
-            };
-            (*env)->SetIntArrayRegion(env, arg4, 0, 4, data);
-            result = TRUE;
-        }
-        CFRelease(tableData);
-    }
-    return result;
-}
-
 JNIEXPORT jdouble JNICALL OS_NATIVE(CTFontGetAdvancesForGlyphs)
     (JNIEnv *env, jclass that, jlong arg0, jint arg1, jshort arg2, jobject arg3)
 {

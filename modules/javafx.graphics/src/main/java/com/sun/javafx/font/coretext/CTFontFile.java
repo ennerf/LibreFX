@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2013, 2025, Oracle and/or its affiliates. All rights reserved.
+ * Copyright (c) 2013, 2026, Oracle and/or its affiliates. All rights reserved.
  * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
  *
  * This code is free software; you can redistribute it and/or modify it
@@ -206,30 +206,20 @@ class CTFontFile extends PrismFontFile {
             if (fontRef == 0) return null;
             int[] bb = new int[4];
 
-            /* For some reason CTFontGetBoundingRectsForGlyphs has poor performance.
-             * The fix is to use the 'loca' and the 'glyf' tables to determine
-             * the glyph bounding box (same as T2K). This implementation
-             * uses native code to read these tables since they can be large.
-             * However for color (emoji) glyphs this returns the wrong bounds,
-             * so use CTFontGetBoundingRectsForGlyphs anyway.
-             * In case it fails, or the font doesn't have a glyph table
-             * (CFF fonts), then the bounds of the glyph outline is used instead.
+            /* For some reason CTFontGetBoundingRectsForGlyphs has poor performance,
+             * so the bounds of the glyph outline are used instead. The 'glyf'
+             * table can't be used as it only holds the bounds of the default
+             * instance of a variable font. However for color (emoji) glyphs the
+             * outline gives the wrong bounds, so use CTFontGetBoundingRectsForGlyphs.
              */
-            if (!isCFF()) {
-                if (isColorGlyph(gc)) {
-                    CGRect rect = OS.CTFontGetBoundingRectForGlyphs(fontRef, (short)gc);
-                    float scale = getUnitsPerEm() / size;
-                    bb[0] = (int)(Math.round(rect.origin.x * scale));
-                    bb[1] = (int)(Math.round(rect.origin.y * scale));
-                    bb[2] = (int)(Math.round((rect.origin.x + rect.size.width) * scale));
-                    bb[3] = (int)(Math.round((rect.origin.y + rect.size.height) * scale));
-                    return bb;
-                } else {
-                    short format = getIndexToLocFormat();
-                    if (OS.CTFontGetBoundingRectForGlyphUsingTables(fontRef, (short)gc, format, bb)) {
-                        return bb;
-                    }
-                }
+            if (!isCFF() && isColorGlyph(gc)) {
+                CGRect rect = OS.CTFontGetBoundingRectForGlyphs(fontRef, (short)gc);
+                float scale = getUnitsPerEm() / size;
+                bb[0] = (int)(Math.round(rect.origin.x * scale));
+                bb[1] = (int)(Math.round(rect.origin.y * scale));
+                bb[2] = (int)(Math.round((rect.origin.x + rect.size.width) * scale));
+                bb[3] = (int)(Math.round((rect.origin.y + rect.size.height) * scale));
+                return bb;
             }
             /* Note: not using tx here as the bounds need to be y up */
             long pathRef = OS.CTFontCreatePathForGlyph(fontRef, (short)gc, null);
