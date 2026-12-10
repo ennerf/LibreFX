@@ -70,6 +70,21 @@ public class GlyphLayoutTest {
         assertEquals(List.of("abc", "ก (complex)"), runs("abcก"));
     }
 
+    @Test
+    public void keepsAnEmojiSequenceInOneComplexRun() {
+        String family = "👨‍👩‍👧";
+        assertEquals(List.of("a", family + " (complex)", "b"), runs("a" + family + "b"));
+    }
+
+    @Test
+    public void keepsFlagsAndKeycapsInOneComplexRunEach() {
+        String japan = "🇯🇵";
+        String usa = "🇺🇸";
+        String one = "1️⃣";
+        assertEquals(List.of(japan + " (complex)", usa + " (complex)", one + " (complex)"),
+                     runs(japan + usa + one));
+    }
+
     private static List<String> runs(String text) {
         TextLayout layout = new StubTextLayout();
         layout.setContent(text, FontHelper.getNativeFont(Font.font("System", 10)));

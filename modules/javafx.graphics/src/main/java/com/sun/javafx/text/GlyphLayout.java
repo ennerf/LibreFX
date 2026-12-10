@@ -64,6 +64,8 @@ import static com.sun.javafx.scene.text.TextLayout.FLAGS_HAS_EMBEDDED;
 import static com.sun.javafx.scene.text.TextLayout.FLAGS_HAS_TABS;
 import static com.sun.javafx.scene.text.TextLayout.FLAGS_RTL_BASE;
 import java.text.Bidi;
+import java.text.BreakIterator;
+import java.util.Arrays;
 import com.sun.javafx.font.FontResource;
 import com.sun.javafx.font.FontStrike;
 import com.sun.javafx.font.PGFont;
@@ -189,6 +191,9 @@ public abstract class GlyphLayout {
             }
         }
 
+        int[] sequences = emojiSequences(chars, spans, bidi);
+        int sequenceIndex = 0;
+
         int start = 0;
         int i = 0;
         while (i < length) {
@@ -219,9 +224,11 @@ public abstract class GlyphLayout {
                 int glyphID = fr.getGlyphMapper().charToGlyph(codePoint);
                 isEmoji = fr.isColorGlyph(glyphID);
             }
+            boolean sequence = sequenceIndex < sequences.length &&
+                               sequences[sequenceIndex] == i - surrogate;
 
             /* special handling for delimiters and Emoji */
-            if (delimiter || isEmoji) {
+            if (delimiter || isEmoji || sequence) {
                 if ((i - surrogate) != start) {
                     run = addTextRun(layout, chars, start, i - surrogate - start,
                                      font, span, bidiLevel, complex);
@@ -237,7 +244,7 @@ public abstract class GlyphLayout {
             boolean levelChanged = i >= bidiEnd && i < length;
             boolean scriptChanged = false;
 
-            if (!delimiter && !isEmoji) {
+            if (!delimiter && !isEmoji && !sequence) {
                 boolean oldComplex = complex;
 
                 /* Check for script changes */
@@ -320,7 +327,15 @@ public abstract class GlyphLayout {
                 layout.addTextRun(run);
                 start = i;
             }
-            if (isEmoji) {
+            if (sequence) {
+                i = sequences[sequenceIndex + 1];
+                sequenceIndex += 2;
+                /* Create a complex run so the sequence is shaped as one */
+                run = addTextRun(layout, chars, start, i - start,
+                                 font, span, bidiLevel, true);
+                flags |= FLAGS_HAS_COMPLEX;
+                start = i;
+            } else if (isEmoji) {
                 i++;
                 /* Create Emoji run */
                 run = new TextRun(start, i - start, bidiLevel, false,
@@ -352,6 +367,66 @@ public abstract class GlyphLayout {
         }
         flags |= FLAGS_ANALYSIS_VALID;
         return flags;
+    }
+
+    /* Returns the start and end of each grapheme cluster of several code
+     * points with an emoji, a regional indicator or a keycap mark that
+     * lies within one span and one bidi run.
+     */
+    private static int[] emojiSequences(char[] chars, TextSpan[] spans, Bidi bidi) {
+        if (!hasEmoji(chars, 0, chars.length)) {
+            return new int[0];
+        }
+        int[] sequences = new int[8];
+        int count = 0;
+        BreakIterator graphemes = BreakIterator.getCharacterInstance();
+        graphemes.setText(new CharArrayIterator(chars));
+        int start = graphemes.first();
+        for (int end = graphemes.next(); end != BreakIterator.DONE; end = graphemes.next()) {
+            if (Character.codePointCount(chars, start, end - start) > 1 &&
+                hasEmoji(chars, start, end) && !isSplit(start, end, spans, bidi)) {
+                if (count == sequences.length) {
+                    sequences = Arrays.copyOf(sequences, count * 2);
+                }
+                sequences[count++] = start;
+                sequences[count++] = end;
+            }
+            start = end;
+        }
+        return Arrays.copyOf(sequences, count);
+    }
+
+    private static boolean hasEmoji(char[] chars, int start, int end) {
+        for (int i = start; i < end; ) {
+            int codePoint = Character.codePointAt(chars, i, end);
+            if (Character.isExtendedPictographic(codePoint) || codePoint == 0x20E3 ||
+                (codePoint >= 0x1F1E6 && codePoint <= 0x1F1FF)) {
+                return true;
+            }
+            i += Character.charCount(codePoint);
+        }
+        return false;
+    }
+
+    private static boolean isSplit(int start, int end, TextSpan[] spans, Bidi bidi) {
+        if (spans != null) {
+            int spanEnd = 0;
+            for (TextSpan span : spans) {
+                spanEnd += span.getText().length();
+                if (start < spanEnd && spanEnd < end) {
+                    return true;
+                }
+            }
+        }
+        if (bidi != null) {
+            for (int run = 0; run < bidi.getRunCount(); run++) {
+                int limit = bidi.getRunLimit(run);
+                if (start < limit && limit < end) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     public abstract void layout(TextRun run, PGFont font,
